@@ -2,15 +2,15 @@
   "reviewed_at": "2026-11-30",
   "hub": "https://eduhub.deeptutor.info",
   "audience": {
-    "admin": "parent/self-study and lesson planning",
-    "learner": "learner account; English homework, reading, habits"
+    "administrator": "lesson planning and self-study",
+    "learner": "English homework, reading, and habits"
   },
   "skills": [
     {
       "ref": "eduhub:clawhub-english-homework-grader",
       "name": "english-homework-grader",
       "version": "1.1.0",
-      "why": "Grades 3-6 English written homework, including dictation and fill-in-the-blank; matches the K-12 English homework levels."
+      "why": "Grades 3-6 English written homework, including dictation and fill-in-the-blank; targets K-12 English homework levels."
     },
     {
       "ref": "eduhub:flashcard-deck",
@@ -46,13 +46,13 @@
       "ref": "eduhub:clawhub-language-tutor-en",
       "name": "language-tutor-en",
       "version": "1.0.0",
-      "why": "Adult English speaking/writing coach with Chinglish correction and professional-writing patterns; useful for the adult learner account."
+      "why": "Adult English speaking/writing coach with Chinglish correction and professional-writing patterns; useful for adult learners."
     }
   ],
   "skipped": [
     {
       "name": "primary-school-homework",
-      "why": "Explicitly designed for grades 1-3; the deployment does not target grades 1-3."
+      "why": "Explicitly designed for grades 1-3; not selected for this deployment."
     },
     {
       "name": "bilingual-study-coach",
@@ -68,7 +68,7 @@
     },
     {
       "name": "essay-feedback",
-      "why": "Overlaps english-homework-grader for the current grade level."
+      "why": "Overlaps english-homework-grader for the current deployment."
     }
   ]
 }

@@ -1,7 +1,7 @@
-# DeepTutor 本地服务器分支
+# DeepTutor 本地部署分支
 
 > 这是 `qiyuan233/DeepTutor` 的个人 fork，基于 [HKUDS/DeepTutor](https://github.com/HKUDS/DeepTutor) v1.7.4。
-> 这个分支主要服务于家里的 DeepTutor 部署：英语学习、备课和本地知识库检索等通用场景。
+> 这个分支服务于本地 DeepTutor 部署，重点覆盖英语学习、备课和本地知识库检索等技术场景。
 > **不是上游官方发布**；遇到问题请先区分是本分支改动还是上游行为。
 
 <p align="center">
@@ -21,8 +21,8 @@
 | 语音 | TTS 改成流式响应，边合成边播放；停止时释放音频源 | 长回答更早听到声音，停止后及时取消 edge-tts |
 | 反向代理 | Next.js `basePath` / WebSocket `/ws` / `/api` / `/files` 前缀处理 | 支持在 `/deeptutor` 子路径下正常工作和聊天 |
 | 检索性能 | 打开中的聊天页通过 WebSocket lease 固定知识库索引 | 页面打开时保持索引热加载，关闭后释放 |
-| 稳定性 | LLM/embedding 超时、流式响应和多用户访问的本地加固 | 适配本地服务器和单机 8 GB 环境 |
-| 技能 | 精选 EduHub 技能并授权给学习者账号 | 英语作业批改、抽认卡、阅读、学习习惯、苏格拉底式引导、课程备课 |
+| 稳定性 | LLM/embedding 超时、流式响应和多用户访问的本地加固 | 适配单机 8 GB 环境 |
+| 技能 | 精选 EduHub 技能并授权给学习账号 | 英语作业批改、抽认卡、阅读、学习习惯、苏格拉底式引导、课程备课 |
 
 详细的前端/后端改动和文件列表见 [`home-server/README.md`](home-server/README.md)。
 
@@ -60,7 +60,7 @@ cd web && npm run build
 
 ## 已选技能
 
-已安装到管理员技能库并授权给 `learner` 学习者账号：
+已安装到管理员技能库并授权给学习账号：
 
 1. `english-homework-grader` — 3–6 年级英语作业/听写批改
 2. `flashcard-deck` — 单词/语法抽认卡与间隔重复
@@ -84,7 +84,7 @@ cd web && npm run build
 ```text
 deeptutor/        FastAPI 后端与自定义逻辑
 web/              Next.js 前端
-home-server/      本地服务器部署、回滚、技能和周维护说明
+home-server/      本地部署、回滚、技能和周维护说明
 assets/           上游资源与多语言 README
 ```
 
