@@ -224,7 +224,8 @@ def weekly_task() -> list[dict]:
             "next": None,
             "last": state.get("updated_at"),
             "active": status,
-            "last_status": message,
+            "last_status": label,
+            "detail": message,
             "source": "weekly-maintenance",
             "url": "/maintenance/",
         }
