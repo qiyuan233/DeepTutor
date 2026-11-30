@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>本地 AI 服务器</title>
+<style>
+:root{
+  --bg:#f5f5f7; --card:#ffffff; --text:#1d1d1f; --sub:#6e6e73;
+  --line:#e5e5ea; --accent:#0a84ff; --ico:#eff6ff;
+}
+@media (prefers-color-scheme:dark){
+  :root{ --bg:#000; --card:#1c1c1e; --text:#f5f5f7; --sub:#98989d;
+         --line:#38383a; --accent:#0a84ff; --ico:#1e3a5f; }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--text);
+  font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  display:flex; justify-content:center; padding:52px 20px 64px;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{width:100%; max-width:460px}
+
+h1{font-size:27px; font-weight:700; letter-spacing:-.02em; margin-bottom:6px}
+.sub{color:var(--sub); font-size:13.5px; margin-bottom:28px}
+
+.list{display:flex; flex-direction:column; gap:11px}
+a.card{
+  display:flex; align-items:center; gap:14px;
+  background:var(--card); border:1px solid var(--line); border-radius:14px;
+  padding:15px 17px; text-decoration:none; color:inherit;
+  transition:transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+a.card:hover{transform:translateX(4px); border-color:var(--accent); box-shadow:0 4px 16px rgba(0,0,0,.06)}
+a.card:active{transform:translateX(2px) scale(.995)}
+.ico{
+  width:42px; height:42px; flex:0 0 42px;
+  display:grid; place-items:center; border-radius:11px;
+  background:var(--ico); font-size:21px; line-height:1;
+}
+.t{font-size:15.5px; font-weight:600; letter-spacing:-.01em}
+.d{font-size:12.5px; color:var(--sub); margin-top:3px}
+
+.divider{margin:26px 0 18px; border-top:1px solid var(--line)}
+
+a.single{
+  display:flex; align-items:center; gap:14px;
+  background:var(--card); border:1px solid var(--line); border-radius:14px;
+  padding:15px 17px; text-decoration:none; color:inherit;
+  transition:transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+a.single:hover{transform:translateX(4px); border-color:var(--accent); box-shadow:0 4px 16px rgba(0,0,0,.06)}
+a.single:active{transform:translateX(2px) scale(.995)}
+
+.tasks{margin-top:26px}
+.task-head{display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin-bottom:10px}
+.task-head .t{font-size:15.5px}
+.task-head .d{font-size:12px; color:var(--sub); margin-top:3px}
+.task-refresh{
+  color:var(--sub); background:var(--card); border:1px solid var(--line);
+  border-radius:9px; padding:6px 9px; font-size:12px; cursor:pointer;
+}
+.task-refresh:hover{color:var(--accent); border-color:var(--accent)}
+.task-list{
+  display:flex; flex-direction:column; gap:8px;
+  max-height:390px; overflow-y:auto; overscroll-behavior:contain;
+  padding-right:4px; scrollbar-width:thin; scrollbar-color:var(--line) transparent;
+}
+.task-list::-webkit-scrollbar{width:7px}
+.task-list::-webkit-scrollbar-thumb{background:var(--line); border-radius:999px}
+.task-list::-webkit-scrollbar-track{background:transparent}
+.task-group{display:flex; flex-direction:column; gap:8px}
+.task-group + .task-group{margin-top:10px}
+.task-group-title{
+  position:sticky; top:0; z-index:1; background:var(--bg);
+  padding:2px 0 4px; font-size:12px; font-weight:700; color:var(--sub);
+}
+.task-row{
+  display:flex; align-items:flex-start; justify-content:space-between; gap:12px;
+  background:var(--card); border:1px solid var(--line); border-radius:12px;
+  padding:11px 13px;
+}
+.task-row.clickable{cursor:pointer; transition:border-color .16s ease, transform .16s ease}
+.task-row.clickable:hover{border-color:var(--accent); transform:translateX(2px)}
+.task-row.clickable:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.task-main{min-width:0}
+.task-name{font-size:13.5px; font-weight:600; overflow-wrap:anywhere}
+.task-meta{font-size:11.5px; color:var(--sub); margin-top:3px; overflow-wrap:anywhere}
+.task-note{font-size:11.5px; color:var(--text); opacity:.78; margin-top:3px; overflow-wrap:anywhere}
+.task-side{text-align:right; flex:0 0 auto; max-width:46%}
+.task-time{font-size:11px; color:var(--sub); margin-top:4px; overflow-wrap:anywhere}
+.badge{display:inline-block; border-radius:999px; padding:2px 7px; font-size:10.5px; font-weight:600}
+.badge.good{background:#e8f8ee; color:#18794e}
+.badge.bad{background:#ffebe9; color:#b42318}
+.badge.run{background:#e8f1ff; color:#0a84ff}
+.badge.neutral{background:var(--ico); color:var(--sub)}
+@media (prefers-color-scheme:dark){
+  .badge.good{background:#123524; color:#7ee2a8}
+  .badge.bad{background:#3b1717; color:#ff9b9b}
+  .badge.run{background:#102a4d; color:#8fc4ff}
+}
+.task-empty{font-size:12px; color:var(--sub); padding:10px 2px}
+
+footer{margin-top:38px; text-align:center; font-size:11.5px; color:var(--sub)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>本地 AI 服务器</h1>
+  <p class="sub">内网 HTTPS · 只有家里能访问 · 周五 23:00 维护后自动关机</p>
+
+  <div class="list">
+    <a class="card" href="/ClaudeCode/">
+      <div class="ico">🤖</div>
+      <div>
+        <div class="t">Claude Code</div>
+        <div class="d">AI 编程终端 · DeepSeek 驱动</div>
+      </div>
+    </a>
+
+    <a class="card" href="/deeptutor">
+      <div class="ico">📚</div>
+      <div>
+        <div class="t">DeepTutor</div>
+        <div class="d">AI 学习助手 · 因材施教</div>
+      </div>
+    </a>
+
+    <a class="card" href="/cockpit/">
+      <div class="ico">🛠️</div>
+      <div>
+        <div class="t">Cockpit</div>
+        <div class="d">服务器管理 · 服务与日志</div>
+      </div>
+    </a>
+  </div>
+
+  <div class="divider"></div>
+
+  <section class="tasks" aria-labelledby="tasks-title">
+    <div class="task-head">
+      <div>
+        <div class="t" id="tasks-title">计划任务</div>
+        <div class="d" id="task-updated">正在读取…</div>
+      </div>
+      <button class="task-refresh" id="task-refresh" type="button">刷新</button>
+    </div>
+    <div class="task-list" id="task-list">
+      <div class="task-empty">加载中…</div>
+    </div>
+  </section>
+
+  <a class="single" href="/cert-install.html">
+    <div class="ico">🔐</div>
+    <div>
+      <div class="t">证书安装</div>
+      <div class="d">让这台服务器显示绿锁</div>
+    </div>
+  </a>
+
+  <footer>192.168.1.11 · homeserver · Debian 13</footer>
+
+</div>
+<script>
+(() => {
+  const list = document.getElementById('task-list');
+  const updated = document.getElementById('task-updated');
+  const button = document.getElementById('task-refresh');
+
+  function fmt(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    return date.toLocaleString('zh-CN', { hour12: false });
+  }
+
+  function status(text) {
+    const value = String(text || '未运行');
+    const lower = value.toLowerCase();
+    if (lower.includes('fail') || lower.includes('error') || value.includes('失败')) {
+      return { text: value, className: 'bad' };
+    }
+    if (lower.includes('running') || value.includes('运行')) {
+      return { text: value, className: 'run' };
+    }
+    if (lower === 'ok' || lower.includes('success') || value.includes('成功')) {
+      return { text: '成功', className: 'good' };
+    }
+    return { text: value, className: 'neutral' };
+  }
+
+  function row(task) {
+    const item = document.createElement('div');
+    item.className = 'task-row';
+
+    const main = document.createElement('div');
+    main.className = 'task-main';
+    const name = document.createElement('div');
+    name.className = 'task-name';
+    name.textContent = task.name || task.unit || '未命名任务';
+    const meta = document.createElement('div');
+    meta.className = 'task-meta';
+    meta.textContent = [task.scope, task.schedule, task.detail, task.url ? '点击查看报告' : '']
+      .filter(Boolean)
+      .join(' · ');
+    const note = document.createElement('div');
+    note.className = 'task-note';
+    note.textContent = task.note ? '作用：' + task.note : '';
+    main.append(name, meta);
+    if (task.note) main.append(note);
+    if (task.url) {
+      item.classList.add('clickable');
+      item.tabIndex = 0;
+      item.setAttribute('role', 'link');
+      item.addEventListener('click', () => window.location.assign(task.url));
+      item.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          window.location.assign(task.url);
+        }
+      });
+    }
+
+    const side = document.createElement('div');
+    side.className = 'task-side';
+    const badge = document.createElement('span');
+    const state = status(task.last_status);
+    badge.className = 'badge ' + state.className;
+    badge.textContent = state.text;
+    const time = document.createElement('div');
+    time.className = 'task-time';
+    if (task.next) {
+      time.textContent = '下次 ' + fmt(task.next);
+    } else if (task.last) {
+      time.textContent = '上次 ' + fmt(task.last);
+    } else {
+      time.textContent = '暂无时间';
+    }
+    side.append(badge, time);
+    item.append(main, side);
+    return item;
+  }
+
+  function fitList() {
+    const rows = list.querySelectorAll('.task-row');
+    if (rows.length <= 5) {
+      list.style.maxHeight = '';
+      return;
+    }
+    const listRect = list.getBoundingClientRect();
+    const lastVisible = rows[4].getBoundingClientRect();
+    list.style.maxHeight = Math.max(180, Math.ceil(lastVisible.bottom - listRect.top + 4)) + 'px';
+  }
+
+  function renderGroups(tasks) {
+    const fragment = document.createDocumentFragment();
+    const groups = [
+      { key: 'system', title: '系统的' },
+      { key: 'non-system', title: '非系统的' },
+    ];
+    for (const group of groups) {
+      const items = tasks.filter(task => {
+        const category = task.category || (task.source === 'systemd' ? 'system' : 'non-system');
+        return category === group.key;
+      });
+      if (!items.length) continue;
+      const section = document.createElement('div');
+      section.className = 'task-group';
+      const title = document.createElement('div');
+      title.className = 'task-group-title';
+      title.textContent = group.title;
+      section.append(title);
+      items.forEach(task => section.append(row(task)));
+      fragment.append(section);
+    }
+    list.append(fragment);
+  }
+
+  async function load() {
+    button.disabled = true;
+    try {
+      const response = await fetch('/tasks.json?ts=' + Date.now(), { cache: 'no-store' });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const data = await response.json();
+      list.replaceChildren();
+      list.scrollTop = 0;
+      list.style.maxHeight = '';
+      const tasks = Array.isArray(data.tasks) ? data.tasks : [];
+      if (!tasks.length) {
+        const empty = document.createElement('div');
+        empty.className = 'task-empty';
+        empty.textContent = '暂无计划任务';
+        list.append(empty);
+      } else {
+        renderGroups(tasks);
+        requestAnimationFrame(fitList);
+      }
+      updated.textContent = '更新于 ' + fmt(data.generated_at);
+    } catch (error) {
+      list.replaceChildren();
+      const empty = document.createElement('div');
+      empty.className = 'task-empty';
+      empty.textContent = '计划任务读取失败：' + error.message;
+      list.append(empty);
+      updated.textContent = '读取失败';
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  button.addEventListener('click', load);
+  window.addEventListener('resize', fitList);
+  load();
+  setInterval(load, 60000);
+})();
+</script>
+</body>
+</html>
