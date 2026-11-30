@@ -1,3 +1,5 @@
+> **Home-server fork:** This branch contains the home-server customizations. See [`home-server/README.md`](home-server/README.md) for deployment, rollback, selected skills, and weekly maintenance.
+>
 <div align="center">
 
 <p align="center"><img src="assets/figs/logo/color-full.png" alt="DeepTutor" width="480"></p>
