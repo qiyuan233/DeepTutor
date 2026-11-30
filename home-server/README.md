@@ -56,6 +56,23 @@ python -m compileall deeptutor
 cd web && npm run build
 ```
 
+## Weekly maintenance report
+
+`home-server/deploy/maintenance/weekly_check.py` is a read-only collector. A
+systemd user timer runs it every Sunday evening and writes a Markdown report to
+`/data/backups/deeptutor-maintenance/reports/latest.md`. It does **not** merge,
+install, or push; the agent reviews the report and reports before any change.
+
+Install the timer:
+
+```sh
+cp home-server/deploy/systemd/deeptutor-maintenance.* ~/.config/systemd/user/
+cp home-server/deploy/maintenance/weekly_check.py \
+   /data/services/deeptutor/maintenance/weekly_check.py
+systemctl --user daemon-reload
+systemctl --user enable --now deeptutor-maintenance.timer
+```
+
 ## Rollback
 
 The pre-change image and data backup are recorded on the server under

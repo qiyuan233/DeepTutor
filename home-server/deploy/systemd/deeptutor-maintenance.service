@@ -1,0 +1,8 @@
+[Unit]
+Description=DeepTutor weekly upstream/skill report (read-only)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /data/services/deeptutor/maintenance/weekly_check.py
+Nice=10
+IOSchedulingClass=idle

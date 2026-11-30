@@ -1,0 +1,10 @@
+[Unit]
+Description=Run DeepTutor maintenance report weekly
+
+[Timer]
+OnCalendar=Sun 19:07
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target
