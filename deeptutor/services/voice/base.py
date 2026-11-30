@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 import asyncio
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 import logging
 import re
@@ -59,6 +60,10 @@ class VoiceProviderHTTPError(VoiceProviderError):
 class BaseTTSAdapter(ABC):
     """Abstract text-to-speech adapter."""
 
+    # Providers that can emit audio incrementally set this to True and override
+    # ``synthesize_stream``. The API uses it to choose progressive playback.
+    supports_streaming = False
+
     @abstractmethod
     async def synthesize(self, text: str, config: TTSConfig) -> tuple[bytes, str]:
         """Synthesize ``text`` to audio.
@@ -67,6 +72,19 @@ class BaseTTSAdapter(ABC):
             ``(audio_bytes, content_type)`` — content type is best-effort, e.g.
             ``audio/mpeg`` for mp3.
         """
+
+    async def synthesize_stream(
+        self, text: str, config: TTSConfig
+    ) -> AsyncIterator[bytes]:
+        """Yield audio as it is produced.
+
+        The default waits for the complete buffer, so providers without native
+        streaming still work through the streaming endpoint (just without the
+        lower first-audio latency).
+        """
+        audio, _ = await self.synthesize(text, config)
+        if audio:
+            yield audio
 
 
 async def synthesize_with_timeout(

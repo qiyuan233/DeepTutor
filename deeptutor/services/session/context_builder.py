@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 import json
 import logging
@@ -54,6 +55,11 @@ MAX_SUMMARY_OUTPUT_TOKENS = 16_384
 MAX_RAW_REBUILD_TOKENS = 131_072
 
 logger = logging.getLogger(__name__)
+
+# One in-flight background memory compaction per session. The registry keeps a
+# strong reference to the task (asyncio only holds weak references) and lets a
+# following turn avoid starting a second summarizer for the same transcript.
+_BACKGROUND_SUMMARY_TASKS: dict[str, asyncio.Task] = {}
 
 
 # Planning allowance per image, not provider-reported usage. Counting encoded
@@ -296,6 +302,11 @@ class ContextBuilder:
     exchange still exceeds the plan, fail explicitly and preserve stored data.
     """
 
+    # Subclasses (mastery tutoring memory) may compact after the answer has
+    # started instead of blocking it. The summary and watermark are still only
+    # updated after the background call validates successfully.
+    background_summarization: bool = False
+
     def __init__(
         self,
         store: SessionStoreProtocol,
@@ -445,6 +456,95 @@ class ContextBuilder:
         """Validate the final plan; exact-recall builders can defer until projection."""
         if token_count > budget:
             raise HistoryBudgetExceeded(token_count, budget)
+
+    def _background_summary_active(self, session_id: str) -> bool:
+        task = _BACKGROUND_SUMMARY_TASKS.get(session_id)
+        return task is not None and not task.done()
+
+    def _schedule_background_summary(
+        self,
+        *,
+        session_id: str,
+        language: str,
+        source_text: str,
+        summary_budget: int,
+        up_to_msg_id: int | str,
+        replay_request: dict[str, Any] | None = None,
+    ) -> bool:
+        """Start (or reuse) a non-blocking compaction for this session.
+
+        Returns True when the caller should continue with bounded recent
+        history instead of waiting for the summary. If there is no running
+        event loop, returns False so the caller can use the old synchronous
+        path.
+        """
+        if self._background_summary_active(session_id):
+            return True
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return False
+        task = loop.create_task(
+            self._run_background_summary(
+                session_id=session_id,
+                language=language,
+                source_text=source_text,
+                summary_budget=summary_budget,
+                up_to_msg_id=up_to_msg_id,
+                replay_request=replay_request,
+            ),
+            name=f"context-summary-{session_id}",
+        )
+        _BACKGROUND_SUMMARY_TASKS[session_id] = task
+
+        def _discard(completed: asyncio.Task) -> None:
+            if _BACKGROUND_SUMMARY_TASKS.get(session_id) is completed:
+                _BACKGROUND_SUMMARY_TASKS.pop(session_id, None)
+
+        task.add_done_callback(_discard)
+        return True
+
+    async def _run_background_summary(
+        self,
+        *,
+        session_id: str,
+        language: str,
+        source_text: str,
+        summary_budget: int,
+        up_to_msg_id: int | str,
+        replay_request: dict[str, Any] | None = None,
+    ) -> None:
+        """Compact in the background; never fail the active answer turn."""
+        try:
+            new_summary, _events = await self._summarize(
+                session_id=session_id,
+                language=language,
+                source_text=source_text,
+                summary_budget=summary_budget,
+                on_event=None,
+                replay_request=replay_request,
+            )
+            if not new_summary:
+                logger.info(
+                    "Background context summary produced no update (session=%s)",
+                    session_id,
+                )
+                return
+            updated = await self.store.update_summary(session_id, new_summary, up_to_msg_id)
+            logger.info(
+                "Background context summary updated (session=%s, watermark=%s, chars=%d, stored=%s)",
+                session_id,
+                up_to_msg_id,
+                len(new_summary),
+                updated,
+            )
+        except Exception as exc:
+            # Same contract as the synchronous path: data stays unsummarized
+            # and the watermark does not advance, so a later turn can retry.
+            logger.warning(
+                "Background context condensation failed (%s); watermark unchanged",
+                type(exc).__name__,
+            )
 
     async def _summarize(
         self,
@@ -768,36 +868,57 @@ class ContextBuilder:
                         if key != "_context_snapshot"
                     }
                 )
-        try:
-            self._summary_rows = older_unsummarized
-            self._summary_prior = stored_summary
-            summary_kwargs: dict[str, Any] = (
-                {"replay_request": replay_request} if replay_request else {}
-            )
-            new_summary, events = await self._summarize(
+        self._summary_rows = older_unsummarized
+        self._summary_prior = stored_summary
+        summary_kwargs: dict[str, Any] = (
+            {"replay_request": replay_request} if replay_request else {}
+        )
+        up_to_msg_id = summary_up_to_msg_id
+        if prefix_messages:
+            up_to_msg_id = prefix_messages[-1].get("id", 0) or 0
+        summarize_ok = False
+        new_summary = ""
+        events = []
+        scheduled = False
+        if self.background_summarization:
+            scheduled = self._schedule_background_summary(
                 session_id=session_id,
                 language=language,
                 source_text="\n\n".join(part for part in merge_parts if part.strip()),
                 summary_budget=summary_budget,
-                on_event=on_event,
-                **summary_kwargs,
+                up_to_msg_id=up_to_msg_id,
+                replay_request=replay_request,
             )
-        except Exception as exc:
-            summarize_ok = False
-            new_summary = ""
-            events = []
-            # Keep private transcript/provider details out of diagnostics.
-            logger.warning(
-                "Context condensation failed (%s); bounding recent history without advancing its watermark",
-                type(exc).__name__,
-            )
+            if scheduled:
+                # The answer must not wait for compaction. This turn keeps the
+                # stale summary plus as many recent exchanges as fit; the
+                # background task advances the watermark only after validation.
+                logger.info(
+                    "Context summary running in background (session=%s, watermark=%s)",
+                    session_id,
+                    up_to_msg_id,
+                )
+        if not scheduled:
+            try:
+                new_summary, events = await self._summarize(
+                    session_id=session_id,
+                    language=language,
+                    source_text="\n\n".join(part for part in merge_parts if part.strip()),
+                    summary_budget=summary_budget,
+                    on_event=on_event,
+                    **summary_kwargs,
+                )
+                summarize_ok = True
+            except Exception as exc:
+                # Keep private transcript/provider details out of diagnostics.
+                logger.warning(
+                    "Context condensation failed (%s); bounding recent history without advancing its watermark",
+                    type(exc).__name__,
+                )
 
         if summarize_ok and new_summary:
             # Advance the watermark only on a successful summarize — never
             # past turns that were not actually folded in.
-            up_to_msg_id = summary_up_to_msg_id
-            if prefix_messages:
-                up_to_msg_id = prefix_messages[-1].get("id", 0) or 0
             await self.store.update_summary(session_id, new_summary, up_to_msg_id)
             stored_summary = new_summary
             retained_rows = recent_messages

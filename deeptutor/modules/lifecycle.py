@@ -43,10 +43,34 @@ def environment_lease(*, exclusive: bool = False):
         yield
 
 
+def _lock_directory() -> Path:
+    """Pick a lock directory the runtime user can always write.
+
+    ``/tmp`` is baked into container images and can retain root-owned lock
+    files from a previous build; the rootless runtime then cannot open them.
+    The bind-mounted data directory is owned by the runtime user and survives
+    restarts, so use it when available and fall back to the temp directory for
+    non-container installs.
+    """
+    configured = os.getenv("DEEPTUTOR_ENVIRONMENT_LOCK_DIR", "").strip()
+    candidates = [Path(configured)] if configured else []
+    candidates.append(Path("/app/data/.runtime"))
+    for base in candidates:
+        try:
+            base.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            continue
+        if os.access(base, os.W_OK):
+            return base
+    fallback = Path(tempfile.gettempdir())
+    fallback.mkdir(parents=True, exist_ok=True)
+    return fallback
+
+
 @contextmanager
 def _file_lease(identity: str, *, exclusive: bool):
     identity = hashlib.sha256(identity.encode()).hexdigest()[:24]
-    path = Path(tempfile.gettempdir()) / f"deeptutor-environment-{identity}.lock"
+    path = _lock_directory() / f"deeptutor-environment-{identity}.lock"
     with path.open("a+b") as handle:
         if sys.platform == "win32":
             import ctypes

@@ -65,6 +65,10 @@ export function PlayAudioButton({
     abortRef.current = null
     if (audioRef.current) {
       audioRef.current.pause()
+      // Drop the source before releasing the element so the browser aborts the
+      // in-flight chunked response (and the backend cancels edge-tts).
+      audioRef.current.removeAttribute('src')
+      audioRef.current.load()
       audioRef.current = null
     }
     if (urlRef.current) {
@@ -99,38 +103,35 @@ export function PlayAudioButton({
     })
 
     try {
-      // Let the active provider apply the user's configured voice, format and
-      // language. Provider-specific voice IDs are not portable across services.
-      const resp = await apiFetch(apiUrl('/api/voice/tts'), {
+      // Ask the backend for a short-lived stream token. The audio element then
+      // plays the chunked response directly: Edge starts emitting mp3 in about
+      // a second, so a long answer is heard while the rest is still synthesized
+      // instead of waiting for the whole file.
+      const prep = await apiFetch(apiUrl('/api/voice/tts/stream'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: content }),
         signal: ac.signal,
       })
       if (gen !== genRef.current) return
-      if (!resp.ok) {
-        const detail = await ttsErrorMessage(resp)
+      if (!prep.ok) {
+        const detail = await ttsErrorMessage(prep)
         if (gen !== genRef.current) return
         notify(
           t(
             detail ||
-              (resp.status === 504 ? SPEECH_TIMEOUT_MESSAGE : SPEECH_PLAYBACK_FAILURE_MESSAGE)
+              (prep.status === 504 ? SPEECH_TIMEOUT_MESSAGE : SPEECH_PLAYBACK_FAILURE_MESSAGE)
           ),
           { tone: 'error' }
         )
         stop()
         return
       }
-      const blob = await resp.blob()
-      if (!blob.size) throw new Error('Speech returned empty audio')
+      const prepared = (await prep.json().catch(() => null)) as { token?: unknown } | null
+      const token = typeof prepared?.token === 'string' ? prepared.token : ''
+      if (!token) throw new Error('Speech stream token missing')
       if (gen !== genRef.current) return
-      if (urlRef.current) {
-        URL.revokeObjectURL(urlRef.current)
-        urlRef.current = null
-      }
-      const url = URL.createObjectURL(blob)
-      urlRef.current = url
-      audio.src = url
+      audio.src = apiUrl(`/api/voice/tts/stream/${encodeURIComponent(token)}`)
       audio.load()
       audio.playbackRate = rateRef.current
       audio.onended = () => {

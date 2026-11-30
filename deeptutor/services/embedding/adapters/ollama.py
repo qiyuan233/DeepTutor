@@ -1,6 +1,7 @@
 """Ollama Embedding Adapter for local embeddings."""
 
 import logging
+import os
 from typing import Any, Dict
 from urllib.parse import urljoin, urlparse
 
@@ -53,7 +54,12 @@ class OllamaEmbeddingAdapter(BaseEmbeddingAdapter):
         if request.truncate is not None:
             payload["truncate"] = request.truncate
 
-        payload["keep_alive"] = "5m"
+        # A resident embedding service must not be unloaded by each request.
+        # ``-1`` (the default here) asks Ollama to keep it loaded forever;
+        # deployments that prefer Ollama's idle policy can set another value.
+        keep_alive = str(os.getenv("DEEPTUTOR_OLLAMA_KEEP_ALIVE", "-1")).strip()
+        if keep_alive:
+            payload["keep_alive"] = -1 if keep_alive == "-1" else keep_alive
 
         url = self.base_url
 

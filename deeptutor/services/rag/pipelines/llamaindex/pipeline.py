@@ -15,6 +15,7 @@ from typing import Any, Callable, Dict, List, Optional
 from deeptutor.runtime.home import get_runtime_data_root
 from deeptutor.services.embedding import get_embedding_config
 from deeptutor.services.rag.embedding_signature import signature_from_embedding_config
+from deeptutor.services.rag.index_lease import current_kb_lease
 from deeptutor.services.rag.index_versioning import (
     EmbeddingSignature,
     resolve_storage_dir_for_read,
@@ -373,6 +374,12 @@ class LlamaIndexPipeline:
                 "needs_reindex": True,
             }
 
+        # An open chat page owns a lease; keep this index loaded until the page
+        # closes instead of dropping it after the 10-minute idle window.
+        lease_id = current_kb_lease()
+        if lease_id:
+            storage.pin_index_for_lease(storage_dir, lease_id)
+
         if exact_request and document_keys is not None:
             try:
                 exact = await asyncio.to_thread(
@@ -420,6 +427,43 @@ class LlamaIndexPipeline:
             return result
 
         except Exception as exc:
+            # A query-embedding outage must not turn a keyword-searchable KB
+            # into a failed turn. Retry the same corpus with BM25 only; this
+            # path never calls the embedding provider.
+            try:
+                bm25_nodes = await loop.run_in_executor(
+                    None,
+                    copy_context().run,
+                    lambda: storage.retrieve_bm25_nodes(
+                        storage_dir,
+                        query,
+                        top_k=top_k,
+                        **scope_kwargs,
+                    ),
+                )
+            except Exception as bm25_exc:
+                self.logger.warning(
+                    "Vector search failed (%s); BM25 fallback also failed (%s)",
+                    type(exc).__name__,
+                    type(bm25_exc).__name__,
+                )
+            else:
+                result = self._nodes_to_result(query, bm25_nodes)
+                warning = (
+                    "Vector retrieval was unavailable; this answer used BM25 "
+                    "keyword retrieval only."
+                )
+                if embedding_mismatch_warning:
+                    warning = f"{embedding_mismatch_warning} {warning}"
+                result["warning"] = warning
+                result["retrieval_mode"] = "bm25_fallback"
+                self.logger.warning(
+                    "Vector search failed (%s); answered with %d BM25-only nodes",
+                    type(exc).__name__,
+                    len(bm25_nodes),
+                )
+                return result
+
             result = search_error_result(query, exc)
             if result.get("error_type"):
                 log_message = result.get("log_message") or str(exc)

@@ -114,6 +114,26 @@ def _uses_openrouter(spec: "ProviderSpec | None", api_base: str | None) -> bool:
     return bool(api_base and "openrouter" in api_base.lower())
 
 
+def _env_seconds(name: str, default: float) -> float:
+    try:
+        value = float(os.getenv(name, str(default)))
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
+
+
+def default_llm_timeout() -> httpx.Timeout:
+    """Bound the initial LLM request so a stale connection cannot hang for minutes.
+
+    The streaming loop already has its own idle timeout after response headers
+    arrive; this covers the window before them. Deployments that use a slow
+    local model can raise ``DEEPTUTOR_LLM_READ_TIMEOUT``.
+    """
+    read = _env_seconds("DEEPTUTOR_LLM_READ_TIMEOUT", 60.0)
+    connect = _env_seconds("DEEPTUTOR_LLM_CONNECT_TIMEOUT", 15.0)
+    return httpx.Timeout(connect=connect, read=read, write=read, pool=connect)
+
+
 def openai_sdk_client_kwargs(
     *,
     api_key: str | None,
@@ -140,17 +160,19 @@ def openai_sdk_client_kwargs(
         headers.update(OPENROUTER_ATTRIBUTION_HEADERS)
     if extra_headers:
         headers.update(extra_headers)
+    timeout = default_llm_timeout()
     kwargs: dict[str, Any] = {
         "api_key": api_key,
         "base_url": base_url,
         "default_headers": headers or None,
+        "timeout": timeout,
     }
     if sdk_max_retries is not None:
         kwargs["max_retries"] = sdk_max_retries
     if disable_ssl_verify is None:
-        http_client = build_openai_http_client()
+        http_client = build_openai_http_client(timeout=timeout)
     elif disable_ssl_verify:
-        http_client = httpx.AsyncClient(verify=False)  # nosec B501
+        http_client = httpx.AsyncClient(verify=False, timeout=timeout)  # nosec B501
     else:
         http_client = None
     if http_client is not None:
@@ -161,6 +183,7 @@ def openai_sdk_client_kwargs(
 __all__ = [
     "OPENROUTER_ATTRIBUTION_HEADERS",
     "build_openai_http_client",
+    "default_llm_timeout",
     "disable_ssl_verify_enabled",
     "openai_client_kwargs",
     "openai_sdk_client_kwargs",

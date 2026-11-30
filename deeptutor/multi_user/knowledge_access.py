@@ -121,16 +121,37 @@ def _resolve_kb(kb_ref: str, *, require_write: bool = False) -> KnowledgeResourc
     requested_source, name = _strip_resource_prefix(kb_ref)
 
     if user.is_admin:
-        manager = current_kb_manager()
-        resolved = _resolve_default_or_name(manager, name)
-        return KnowledgeResource(
-            id=f"admin:kb:{resolved}",
-            name=resolved,
-            base_dir=current_kb_base_dir(),
-            source="admin",
-            assigned=False,
-            read_only=False,
-        )
+        # Patched 2026-11-28 (homeserver): the "admin:kb:<name>" namespace is the
+        # ACCOUNT-level admin library. The stock implementation resolved it through
+        # current_kb_manager(), which follows the workspace scope, so a mastery path
+        # living in a workspace could not see account-level shared KBs and raised
+        # "Access to a selected knowledge base is unavailable." Try the account
+        # library first, then fall back to the workspace library.
+        from .paths import get_account_path_service
+
+        account_paths = get_account_path_service()
+        candidates = [
+            (account_kb_manager(), account_paths.get_knowledge_bases_root()),
+            (current_kb_manager(), current_kb_base_dir()),
+        ]
+        last_exc: Exception | None = None
+        for manager, base in candidates:
+            try:
+                resolved = _resolve_default_or_name(manager, name)
+            except AccessError as exc:
+                last_exc = exc
+                continue
+            return KnowledgeResource(
+                id=f"admin:kb:{resolved}",
+                name=resolved,
+                base_dir=base,
+                source="admin",
+                assigned=False,
+                read_only=False,
+            )
+        if last_exc is not None:
+            raise last_exc
+        raise AccessError(status_code=404, detail=f"Knowledge base '{name}' not found")
 
     user_manager = current_kb_manager()
     assigned_names = _assigned_admin_names()

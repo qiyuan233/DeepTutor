@@ -72,6 +72,11 @@ const NEXT_PUBLIC_AUTH_ENABLED = normalizeBoolean(
   ),
 );
 
+// Reverse-proxy deployments (the home server serves the app at /deeptutor)
+// need Next's router and asset URLs to agree with the public prefix. Empty
+// keeps the upstream root-mounted behaviour.
+const WEB_BASE_PATH = firstNonEmpty(process.env.DEEPTUTOR_WEB_BASE_PATH);
+
 process.env.NEXT_PUBLIC_API_BASE = NEXT_PUBLIC_API_BASE;
 process.env.NEXT_PUBLIC_AUTH_ENABLED = NEXT_PUBLIC_AUTH_ENABLED;
 
@@ -91,6 +96,10 @@ const APP_VERSION = (() => {
 })();
 
 const nextConfig = {
+  ...(WEB_BASE_PATH
+    ? { basePath: WEB_BASE_PATH, assetPrefix: WEB_BASE_PATH }
+    : {}),
+
   // Keep the production build used by `deeptutor start` separate from the
   // `.next` development cache used by the explicit `deeptutor start --dev`.
   // Without separate directories either command can invalidate the other
@@ -109,6 +118,7 @@ const nextConfig = {
     NEXT_PUBLIC_APP_VERSION: APP_VERSION,
     NEXT_PUBLIC_API_BASE,
     NEXT_PUBLIC_AUTH_ENABLED,
+    NEXT_PUBLIC_BASE_PATH: WEB_BASE_PATH,
   },
 
   // Standalone output: self-contained server.js + minimal node_modules

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 import json
+import os
 import time
 from typing import Any
 
@@ -60,9 +61,68 @@ _truncation_backoff: OrderedDict[tuple[str, str, int], float] = OrderedDict()
 _REQUEST_RESERVE = 64
 
 
+import logging
+
+logger = logging.getLogger(__name__)
+
+def _mastery_memory_disabled() -> bool:
+    """Allow this deployment to skip the tutoring-memory LLM pass.
+
+    The pass is bounded by the model's output limit; on this deployment the
+    reasoning model truncates at 4096 tokens, so the pass repeatedly fails and
+    costs 20-30 seconds before falling back to bounded recent history.
+    """
+    return str(os.getenv("DEEPTUTOR_MASTERY_MEMORY_CONDENSATION", "1")).strip().lower() in {
+        "0", "off", "false", "no", "disabled"
+    }
+
+
 class MemoryTruncated(ValueError):
     """The provider cut the tutoring memory off at its output limit."""
 
+
+
+def _salvage_truncated_memory(raw: str) -> str | None:
+    """Recover a truncated memory JSON object.
+
+    The provider can cut the response in the middle of an array element. The
+    whole object is then unusable, but the complete prefix still carries the
+    exchanges that were already summarized. Returning that prefix lets the
+    caller advance the watermark instead of retrying the same oversized
+    request on every following turn (#2496).
+
+    Returns the repaired JSON text, or None when nothing usable is left.
+    """
+    if not raw or not raw.lstrip().startswith("{"):
+        return None
+
+    text = raw.strip()
+    # Cut back to the last position where a closing brace produced a valid
+    # object. Scanning from the end keeps the longest salvageable prefix.
+    for cut in range(len(text), 0, -1):
+        if text[cut - 1] != "}":
+            continue
+        candidate = text[:cut]
+        try:
+            parsed = json.loads(candidate)
+        except Exception:
+            continue
+        if not isinstance(parsed, dict):
+            continue
+        # A memory object without these keys is not worth keeping.
+        if "version" not in parsed and not any(
+            k in parsed
+            for k in ("learner_state", "preferences", "open_items",
+                      "teaching_history", "source_anchors")
+        ):
+            continue
+        parsed.setdefault("version", 1)
+        for key in ("learner_state", "preferences", "open_items",
+                    "teaching_history", "source_anchors"):
+            parsed.setdefault(key, [])
+        parsed.setdefault("covered_archive_ids", [])
+        return json.dumps(parsed, ensure_ascii=False, separators=(",", ":"))
+    return None
 
 def _backoff_active(key: tuple[str, str, int]) -> bool:
     expires = _truncation_backoff.get(key)
@@ -143,15 +203,35 @@ def _memory_tokens(messages, summary):
 class MasteryContextBuilder(ContextBuilder):
     """A cost-sized history plan, not a percentage of a huge model window."""
 
+    # Tutoring memory is useful but never worth making the learner wait for a
+    # reasoning model to finish a bookkeeping pass before the answer starts.
+    background_summarization = True
+
     def _history_budget(self, llm_config):
         return min(super()._history_budget(llm_config), 20_000)
 
     def _summary_budget(self, budget, llm_config=None):
-        return min(super()._summary_budget(budget, llm_config), 4096)
+        # The task model (qwen-flash here) is non-reasoning and emits compact
+        # JSON. 2048 leaves room for complete coverage while keeping the
+        # replayed memory small; the old 4096 cap was consumed by reasoning.
+        return min(super()._summary_budget(budget, llm_config), 2048)
 
     def _finalize_summary(self, summary: str, summary_budget: int, outcome: StreamOutcome) -> str:
         # JSON is atomic: prose-tail trimming destroys a complete object.
         if outcome.truncated:
+            # homeserver patch: salvage the complete prefix instead of
+            # aborting the compaction. An aborted compaction never advances
+            # the watermark, so the backlog keeps growing and every retry
+            # resends all of it (#2496). A slightly incomplete memory is far
+            # cheaper than an unbounded prompt.
+            salvaged = _salvage_truncated_memory(summary)
+            if salvaged is not None:
+                logger.warning(
+                    "Tutoring memory: salvaged truncated summary "
+                    "(%d -> %d chars); watermark will advance",
+                    len(summary), len(salvaged),
+                )
+                return salvaged
             raise MemoryTruncated(
                 "Tutoring memory: provider truncated the response at its "
                 f"{getattr(self, '_generation_limit', 8192)}-token output limit; "
@@ -193,8 +273,24 @@ class MasteryContextBuilder(ContextBuilder):
                 end = middle - 1
         # Not even the oldest exchange fits: _summarize() sends nothing, and the
         # exchange stays in exact recall without moving the watermark.
+        #
+        # homeserver patch: when the very first exchange is larger than the
+        # whole plan, folding zero exchanges deadlocks the session forever --
+        # the backlog can never shrink, so no later turn fits either. Fold
+        # that one exchange anyway and let the summarizer compress it; an
+        # over-budget request still beats an unbounded prompt.
+        forced = False
+        if groups and start == 0:
+            start = 1
+            forced = True
         self._fold_skipped = bool(groups) and start == 0
         folded = sum(len(group) for group in groups[:start])
+        if forced:
+            logger.warning(
+                "Tutoring memory: first exchange exceeds the fold plan "
+                "(%d groups, limit=%s); folding it anyway",
+                len(groups), limit,
+            )
         return older[:folded], older[folded:] + recent
 
     async def build(self, *, session_id, leaf_message_id=None, **kwargs):
@@ -288,6 +384,10 @@ class MasteryContextBuilder(ContextBuilder):
         )
 
     async def _summarize(self, *, replay_request=None, source_text, summary_budget, **kwargs):
+        if _mastery_memory_disabled():
+            # Fast fallback: ContextBuilder keeps the bounded recent history
+            # and the stored summary/watermark untouched.
+            return "", []
         if getattr(self, "_fold_skipped", False):
             # Sending the exchange whole would exceed the plan, and splitting it
             # would cut tool-call/result pairs. The answer reads it through
@@ -313,16 +413,22 @@ class MasteryContextBuilder(ContextBuilder):
             raise MemoryTruncated("Tutoring memory: skipped after a recent truncated response")
         # A summary task needs learning evidence, not the full tutor persona,
         # 47 tool schemas, encrypted provider reasoning or current page pixels.
+        # Run it on the configured task model (a non-reasoning model here), not
+        # on the learner's answering model whose output budget is spent on
+        # hidden reasoning tokens.
+        from deeptutor.services.model_selection.tasks import TaskKind, task_llm_scope
+
         try:
-            summary, events = await super()._summarize(
-                source_text=material,
-                summary_budget=summary_budget,
-                generation_budget=min(
-                    summary_budget * 2, 8192, getattr(self, "_generation_limit", 8192)
-                ),
-                replay_request=None,
-                **kwargs,
-            )
+            with task_llm_scope(TaskKind.MASTERY_MEMORY_SUMMARY):
+                summary, events = await super()._summarize(
+                    source_text=material,
+                    summary_budget=summary_budget,
+                    generation_budget=min(
+                        summary_budget * 2, 8192, getattr(self, "_generation_limit", 8192)
+                    ),
+                    replay_request=None,
+                    **kwargs,
+                )
         except MemoryTruncated:
             _start_backoff(backoff_key)
             raise

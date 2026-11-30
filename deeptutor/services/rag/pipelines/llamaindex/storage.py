@@ -6,6 +6,7 @@ from collections import OrderedDict
 from dataclasses import asdict, dataclass
 import hashlib
 import json
+import logging
 import os
 from pathlib import Path
 import shutil
@@ -19,6 +20,7 @@ from llama_index.core import VectorStoreIndex
 
 from deeptutor.services.embedding.validation import validate_embedding_batch
 from deeptutor.services.file_io import atomic_write_json
+from deeptutor.services.rag.index_lease import current_kb_lease
 from deeptutor.services.rag.index_versioning import (
     EmbeddingSignature,
     resolve_storage_dir_for_read,
@@ -27,6 +29,8 @@ from deeptutor.services.rag.index_versioning import (
 
 from . import ingestion, retrievers, vector_store
 from .config import should_show_progress, vector_index_config_from_settings
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -541,12 +545,79 @@ _INDEX_CACHE_LOCK = threading.Lock()
 _INDEX_CACHE_MAXSIZE = 2
 _INDEX_CACHE_IDLE_SECONDS = 10 * 60
 
+# Index directories pinned by an open client lease. While pinned, cache entries
+# are exempt from both idle pruning and LRU eviction so an active study session
+# never pays the cold-load cost again. The lease is owned by the WebSocket
+# connection and released when the page closes.
+_INDEX_PINS: dict[str, int] = {}
+_LEASE_PINS: dict[str, set[str]] = {}
+
+
+def _storage_key(storage_dir: Path) -> str:
+    return str(Path(storage_dir).resolve())
+
+
+def _unpin_key_locked(key: str) -> None:
+    count = _INDEX_PINS.get(key, 0) - 1
+    if count > 0:
+        _INDEX_PINS[key] = count
+        return
+    _INDEX_PINS.pop(key, None)
+    # The page that owned the lease is gone; drop the index immediately instead
+    # of waiting for the idle timeout so memory is released as requested.
+    for cache_key in [k for k in _INDEX_CACHE if k[0] == key]:
+        _INDEX_CACHE.pop(cache_key, None)
+
+
+def pin_index_for_lease(storage_dir: Path, lease_id: str) -> None:
+    """Pin ``storage_dir`` for the lifetime of ``lease_id`` (idempotent)."""
+    if not lease_id:
+        return
+    key = _storage_key(storage_dir)
+    with _INDEX_CACHE_LOCK:
+        pinned = _LEASE_PINS.setdefault(lease_id, set())
+        if key in pinned:
+            return
+        pinned.add(key)
+        _INDEX_PINS[key] = _INDEX_PINS.get(key, 0) + 1
+    logger.info("Pinned KB index %s for lease %s", key, lease_id)
+
+
+def release_index_lease(lease_id: str) -> int:
+    """Release every index pinned by ``lease_id``; return the number released."""
+    if not lease_id:
+        return 0
+    with _INDEX_CACHE_LOCK:
+        keys = _LEASE_PINS.pop(lease_id, set())
+        for key in keys:
+            _unpin_key_locked(key)
+    if keys:
+        logger.info("Released KB index lease %s (%d index(es))", lease_id, len(keys))
+    return len(keys)
+
+
+def pinned_index_count() -> int:
+    """Number of distinct storage dirs currently pinned (diagnostics)."""
+    with _INDEX_CACHE_LOCK:
+        return len(_INDEX_PINS)
+
+
+def pinned_index_info() -> dict[str, Any]:
+    """Snapshot of pin state for diagnostics and tests."""
+    with _INDEX_CACHE_LOCK:
+        return {
+            "pins": dict(_INDEX_PINS),
+            "leases": {lease: sorted(keys) for lease, keys in _LEASE_PINS.items()},
+            "cached": [key[0] for key in _INDEX_CACHE],
+        }
+
 
 def _prune_index_cache_locked(now: float) -> None:
     stale = [
         key
         for key, entry in _INDEX_CACHE.items()
-        if now - entry.last_used >= _INDEX_CACHE_IDLE_SECONDS
+        if key[0] not in _INDEX_PINS
+        and now - entry.last_used >= _INDEX_CACHE_IDLE_SECONDS
     ]
     for key in stale:
         _INDEX_CACHE.pop(key, None)
@@ -598,7 +669,16 @@ def _cached_index(storage_dir: Path) -> Any:
         _INDEX_CACHE[key] = _CachedIndex(index=index, last_used=time.monotonic())
         _INDEX_CACHE.move_to_end(key)
         while len(_INDEX_CACHE) > _INDEX_CACHE_MAXSIZE:
-            _INDEX_CACHE.popitem(last=False)
+            victim = next(
+                (cache_key for cache_key in _INDEX_CACHE if cache_key[0] not in _INDEX_PINS),
+                None,
+            )
+            if victim is None:
+                # Every cached index belongs to an open page; keeping them is
+                # the point of the lease, so allow the cache to exceed the LRU
+                # budget until a page closes.
+                break
+            _INDEX_CACHE.pop(victim, None)
     return index
 
 
@@ -606,6 +686,8 @@ def clear_index_cache() -> None:
     """Drop all cached indexes (used by tests and after destructive edits)."""
     with _INDEX_CACHE_LOCK:
         _INDEX_CACHE.clear()
+        _INDEX_PINS.clear()
+        _LEASE_PINS.clear()
 
 
 def prune_index_cache() -> int:
@@ -616,6 +698,11 @@ def prune_index_cache() -> int:
         return before - len(_INDEX_CACHE)
 
 
+def warm_index(storage_dir: Path) -> Any:
+    """Load and cache an index without running a query."""
+    return _cached_index(Path(storage_dir))
+
+
 def retrieve_nodes(
     storage_dir: Path,
     query: str,
@@ -624,11 +711,39 @@ def retrieve_nodes(
     document_keys: list[str] | None = None,
     raw_root: Path | None = None,
 ) -> list[Any]:
-    index = _cached_index(Path(storage_dir))
+    storage_dir = Path(storage_dir)
+    lease_id = current_kb_lease()
+    if lease_id:
+        pin_index_for_lease(storage_dir, lease_id)
+    index = _cached_index(storage_dir)
     if document_keys is None:
-        return retrievers.retrieve_nodes(index, Path(storage_dir), query, top_k=top_k)
+        return retrievers.retrieve_nodes(index, storage_dir, query, top_k=top_k)
     return retrievers.retrieve_scoped_nodes(
         index, query, document_keys, top_k=top_k, raw_root=raw_root
+    )
+
+
+def retrieve_bm25_nodes(
+    storage_dir: Path,
+    query: str,
+    *,
+    top_k: int = 5,
+    document_keys: list[str] | None = None,
+    raw_root: Path | None = None,
+) -> list[Any]:
+    """Load the cached index and run lexical retrieval without a query vector."""
+    storage_dir = Path(storage_dir)
+    lease_id = current_kb_lease()
+    if lease_id:
+        pin_index_for_lease(storage_dir, lease_id)
+    index = _cached_index(storage_dir)
+    return retrievers.retrieve_bm25_nodes(
+        index,
+        storage_dir,
+        query,
+        top_k=top_k,
+        document_keys=document_keys,
+        raw_root=raw_root,
     )
 
 

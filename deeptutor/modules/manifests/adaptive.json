@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "id": "adaptive",
+  "distribution": "deeptutor-adaptive",
+  "requires": [
+    "mastery"
+  ],
+  "optional": [
+    "reading",
+    "notebook"
+  ],
+  "paths": [
+    "deeptutor/modules/manifests/adaptive.json"
+  ],
+  "capabilities": {},
+  "loops": {},
+  "tools": {
+    "adaptive_status": {
+      "class_path": "dt_adaptive.tools:AdaptiveStatusTool",
+      "order": 70
+    },
+    "adaptive_self_check": {
+      "class_path": "dt_adaptive.tools:AdaptiveSelfCheckTool",
+      "order": 71
+    },
+    "adaptive_keywords": {
+      "class_path": "dt_adaptive.tools:AdaptiveKeywordsTool",
+      "order": 72
+    },
+    "adaptive_rate_week": {
+      "class_path": "dt_adaptive.tools:AdaptiveRateWeekTool",
+      "order": 73
+    },
+    "adaptive_proposals": {
+      "class_path": "dt_adaptive.tools:AdaptiveProposalsTool",
+      "order": 74
+    },
+    "adaptive_plan": {
+      "class_path": "dt_adaptive.tools:AdaptivePlanTool",
+      "order": 75
+    }
+  },
+  "routes": [
+    {
+      "reference": "dt_adaptive.api:router",
+      "options": {
+        "prefix": "/api/adaptive",
+        "tags": [
+          "adaptive"
+        ]
+      },
+      "auth": "learning",
+      "order": 640
+    }
+  ],
+  "commands": [],
+  "navigation": [
+    "/learning/adaptive"
+  ],
+  "services": [],
+  "requirements": [],
+  "executables": []
+}

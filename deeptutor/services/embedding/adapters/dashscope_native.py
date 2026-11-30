@@ -22,7 +22,11 @@ from __future__ import annotations
 import asyncio
 from http import HTTPStatus
 import logging
+import os
 from typing import Any, Dict, List
+
+import requests
+import urllib3
 
 from deeptutor.services.config.embedding_endpoint import (
     is_dashscope_multimodal_embedding_model,
@@ -92,6 +96,30 @@ class DashScopeMultiModalEmbeddingAdapter(BaseEmbeddingAdapter):
             params["dimension"] = dim_value
         return params
 
+    @staticmethod
+    def _request_timeout() -> float:
+        """Bound the embedding HTTP call; the SDK defaults to 300 seconds."""
+        try:
+            value = float(os.getenv("DEEPTUTOR_EMBEDDING_TIMEOUT_SECONDS", "30"))
+        except (TypeError, ValueError):
+            return 30.0
+        return value if value > 0 else 30.0
+
+    @staticmethod
+    def _is_timeout(exc: BaseException) -> bool:
+        return (
+            isinstance(
+                exc,
+                (
+                    requests.exceptions.Timeout,
+                    urllib3.exceptions.TimeoutError,
+                    TimeoutError,
+                ),
+            )
+            or "timed out" in str(exc).lower()
+            or "timeout" in type(exc).__name__.lower()
+        )
+
     async def embed(self, request: EmbeddingRequest) -> EmbeddingResponse:
         model_name = request.model or self.model
         if is_dashscope_multimodal_embedding_model(model_name):
@@ -123,16 +151,28 @@ class DashScopeMultiModalEmbeddingAdapter(BaseEmbeddingAdapter):
         # ``{"contents": [...]}`` before POSTing to the REST endpoint. Do NOT
         # pass ``{"contents": contents}`` here — that produces a double-wrap
         # and the API responds with HTTP 400 ("Input should be a valid list").
-        resp = await asyncio.to_thread(
-            MultiModalEmbedding.call,
-            api_key=self.api_key,
-            model=model_name,
-            input=contents,
-            **parameters,
-        )
-
-        self._raise_on_error(resp, model_name)
-        return self._parse_response(resp, model_name, request)
+        timeout = self._request_timeout()
+        for attempt in range(2):
+            try:
+                resp = await asyncio.to_thread(
+                    MultiModalEmbedding.call,
+                    api_key=self.api_key,
+                    model=model_name,
+                    input=contents,
+                    timeout=timeout,
+                    **parameters,
+                )
+                self._raise_on_error(resp, model_name)
+                return self._parse_response(resp, model_name, request)
+            except Exception as exc:
+                if attempt == 0 and self._is_timeout(exc):
+                    logger.warning(
+                        "DashScope multimodal embedding timed out after %ss; retrying once",
+                        timeout,
+                    )
+                    continue
+                raise
+        raise RuntimeError("DashScope multimodal embedding retry exhausted")
 
     async def _embed_text(self, request: EmbeddingRequest, model_name: str) -> EmbeddingResponse:
         try:
@@ -154,16 +194,28 @@ class DashScopeMultiModalEmbeddingAdapter(BaseEmbeddingAdapter):
         # TextEmbedding.call POSTs to the DashScope text-embedding endpoint and
         # accepts a flat list of strings for `input`. Response/usage/error shape
         # matches MultiModalEmbedding, so we reuse the shared parsers below.
-        resp = await asyncio.to_thread(
-            TextEmbedding.call,
-            api_key=self.api_key,
-            model=model_name,
-            input=inputs,
-            **parameters,
-        )
-
-        self._raise_on_error(resp, model_name)
-        return self._parse_response(resp, model_name, request)
+        timeout = self._request_timeout()
+        for attempt in range(2):
+            try:
+                resp = await asyncio.to_thread(
+                    TextEmbedding.call,
+                    api_key=self.api_key,
+                    model=model_name,
+                    input=inputs,
+                    timeout=timeout,
+                    **parameters,
+                )
+                self._raise_on_error(resp, model_name)
+                return self._parse_response(resp, model_name, request)
+            except Exception as exc:
+                if attempt == 0 and self._is_timeout(exc):
+                    logger.warning(
+                        "DashScope text embedding timed out after %ss; retrying once",
+                        timeout,
+                    )
+                    continue
+                raise
+        raise RuntimeError("DashScope text embedding retry exhausted")
 
     def _raise_on_error(self, resp: Any, model_name: str) -> None:
         status_code = getattr(resp, "status_code", None)

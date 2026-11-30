@@ -11,6 +11,30 @@ import { browserStorage } from '@/shared/storage'
  */
 const STORAGE_KEY = 'deeptutor:workspace'
 
+// Next's basePath rewrites router/static URLs but not raw fetch/WebSocket
+// URLs. Reverse-proxy deployments serve the app under a prefix, so apply the
+// same prefix to backend paths. Idempotent: callers sometimes pass a URL that
+// was already scoped by apiUrl.
+const BASE_PATH = (process.env.NEXT_PUBLIC_BASE_PATH ?? '').replace(/\/+$/, '')
+
+function withBackendBasePath(path: string): string {
+  if (!BASE_PATH || !path.startsWith('/')) return path
+  // Match on the pathname only: backend paths can carry a query string
+  // (for example `/ws?dt_workspace=...`), and the old checks compared the
+  // full value, so an exact `/ws` with a query never received the prefix.
+  const pathname = path.split(/[?#]/, 1)[0]
+  if (pathname === BASE_PATH || pathname.startsWith(`${BASE_PATH}/`)) return path
+  if (
+    pathname === '/ws' ||
+    pathname.startsWith('/ws/') ||
+    pathname.startsWith('/api/') ||
+    pathname.startsWith('/files/')
+  ) {
+    return `${BASE_PATH}${path}`
+  }
+  return path
+}
+
 let remembered: string | null = null
 
 function storedWorkspaceId(): string {
@@ -53,7 +77,8 @@ export function scopedUrl(path: string, workspaceId = activeWorkspaceId()): stri
   if (url.origin !== origin) return path
   if (!url.searchParams.has('dt_workspace'))
     url.searchParams.set('dt_workspace', url.searchParams.get('workspace') ?? workspaceId)
-  return absolute ? url.toString() : `${url.pathname}${url.search}${url.hash}`
+  const result = absolute ? url.toString() : `${url.pathname}${url.search}${url.hash}`
+  return withBackendBasePath(result)
 }
 
 let navigate: ((path: string) => void) | undefined

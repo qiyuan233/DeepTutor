@@ -65,6 +65,7 @@ class TaskKind(StrEnum):
     CHAT_ASK_HINT = "chat_ask_hint"
     MASTERY_ASK_HINT = "mastery_ask_hint"
     MASTERY_GOAL_NAME = "mastery_goal_name"
+    MASTERY_MEMORY_SUMMARY = "mastery_memory_summary"
     READING_ASK_HINT = "reading_ask_hint"
     READING_QUIZ = "reading_quiz"
     READING_VOCABULARY = "reading_vocabulary"
@@ -88,6 +89,7 @@ TASK_KINDS: tuple[TaskKindSpec, ...] = (
     TaskKindSpec(TaskKind.CHAT_ASK_HINT, "chat"),
     TaskKindSpec(TaskKind.MASTERY_GOAL_NAME, "mastery"),
     TaskKindSpec(TaskKind.MASTERY_ASK_HINT, "mastery"),
+    TaskKindSpec(TaskKind.MASTERY_MEMORY_SUMMARY, "mastery"),
     TaskKindSpec(TaskKind.READING_ASK_HINT, "reading"),
     TaskKindSpec(TaskKind.READING_VOCABULARY, "reading"),
     TaskKindSpec(TaskKind.READING_TRANSLATION, "reading"),

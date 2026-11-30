@@ -8,6 +8,7 @@ Package: https://github.com/rany2/edge-tts
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 import math
 
 from deeptutor.services.voice.base import BaseTTSAdapter, VoiceProviderError
@@ -28,7 +29,9 @@ def edge_rate(speed: float | None) -> str:
 class EdgeTTSAdapter(BaseTTSAdapter):
     """Stream mp3 audio from Edge's read-aloud service."""
 
-    async def synthesize(self, text: str, config: TTSConfig) -> tuple[bytes, str]:
+    supports_streaming = True
+
+    def _communicate(self, text: str, config: TTSConfig):
         try:
             import edge_tts
         except ImportError as exc:
@@ -37,18 +40,37 @@ class EdgeTTSAdapter(BaseTTSAdapter):
             ) from exc
         if (config.response_format or "mp3") != "mp3":
             raise VoiceProviderError("Edge TTS only produces mp3 audio.")
-        communicate = edge_tts.Communicate(
+        return edge_tts.Communicate(
             text, config.voice or EDGE_DEFAULT_VOICE, rate=edge_rate(config.speed)
         )
-        audio = bytearray()
+
+    async def synthesize_stream(
+        self, text: str, config: TTSConfig
+    ) -> AsyncIterator[bytes]:
+        """Yield mp3 chunks as Edge synthesizes them.
+
+        The first chunk usually arrives in about a second, so the browser can
+        start playback long before the full answer has been synthesized.
+        """
+        communicate = self._communicate(text, config)
+        yielded = False
         try:
             async for chunk in communicate.stream():
-                if chunk["type"] == "audio":
-                    audio += chunk["data"]
+                if chunk["type"] != "audio":
+                    continue
+                data = chunk.get("data") or b""
+                if data:
+                    yielded = True
+                    yield data
         except Exception as exc:  # edge-tts raises its own and aiohttp errors
             raise VoiceProviderError(f"Edge TTS request failed: {type(exc).__name__}.") from exc
-        if not audio:
+        if not yielded:
             raise VoiceProviderError("Edge TTS returned no audio.")
+
+    async def synthesize(self, text: str, config: TTSConfig) -> tuple[bytes, str]:
+        audio = bytearray()
+        async for chunk in self.synthesize_stream(text, config):
+            audio += chunk
         return bytes(audio), "audio/mpeg"
 
 

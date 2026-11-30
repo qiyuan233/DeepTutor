@@ -10,6 +10,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 import hashlib
 import inspect
+import os
 import re
 import secrets
 import string
@@ -1294,6 +1295,8 @@ class OpenAICompatProvider(LLMProvider):
         # request body below, so a callback passed through it would be
         # serialised into the request.
         on_tool_args_delta: ToolArgsDeltaHook | None = None,
+        # Internal: one replay after a stalled/transient transport failure.
+        _retry: bool = False,
         **extra_kwargs: Any,
     ) -> LLMResponse:
         request_kwargs = self._build_kwargs(
@@ -1306,7 +1309,12 @@ class OpenAICompatProvider(LLMProvider):
             tool_choice,
         )
         request_kwargs.update({k: v for k, v in extra_kwargs.items() if v is not None})
-        idle_timeout_s = 90
+        try:
+            idle_timeout_s = float(os.getenv("DEEPTUTOR_LLM_STREAM_IDLE_TIMEOUT", "30"))
+        except (TypeError, ValueError):
+            idle_timeout_s = 30.0
+        if idle_timeout_s <= 0:
+            idle_timeout_s = 30.0
         try:
             if self._should_use_responses_api(model, reasoning_effort, tools):
                 try:
@@ -1519,11 +1527,51 @@ class OpenAICompatProvider(LLMProvider):
         except LLMOperationPaused:
             raise
         except asyncio.TimeoutError:
+            if not _retry:
+                logger.warning(
+                    "LLM stream stalled for more than %s seconds; retrying once",
+                    idle_timeout_s,
+                )
+                return await self.chat_stream(
+                    messages,
+                    tools,
+                    model,
+                    max_tokens,
+                    temperature,
+                    reasoning_effort,
+                    tool_choice,
+                    on_content_delta,
+                    on_reasoning_delta,
+                    on_tool_args_delta,
+                    _retry=True,
+                    **extra_kwargs,
+                )
             return LLMResponse(
                 content=f"Error calling LLM: stream stalled for more than {idle_timeout_s} seconds",
                 finish_reason="error",
             )
         except Exception as e:
+            if not _retry:
+                from deeptutor.services.llm.request_compat import is_transient_transport_error
+
+                if is_transient_transport_error(e):
+                    logger.warning(
+                        "LLM transport error (%s); retrying once", type(e).__name__
+                    )
+                    return await self.chat_stream(
+                        messages,
+                        tools,
+                        model,
+                        max_tokens,
+                        temperature,
+                        reasoning_effort,
+                        tool_choice,
+                        on_content_delta,
+                        on_reasoning_delta,
+                        on_tool_args_delta,
+                        _retry=True,
+                        **extra_kwargs,
+                    )
             if self._note_forced_tool_choice_rejected(e, tool_choice, model):
                 # Safe to replay: the refusal happens when the request is
                 # created, so no part of a response has been streamed yet.

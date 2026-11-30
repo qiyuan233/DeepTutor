@@ -447,6 +447,56 @@ def retrieve_legacy_pages(directory: Path, query: str, *, top_k: int = 8) -> lis
     return _legacy_page_retriever(directory).retrieve(query)[:top_k]
 
 
+def retrieve_bm25_nodes(
+    index: Any,
+    storage_dir: Path,
+    query: str,
+    *,
+    top_k: int = 5,
+    document_keys: list[str] | None = None,
+    raw_root: Path | None = None,
+) -> list[Any]:
+    """Lexical-only retrieval for use when the query embedding is unavailable.
+
+    This is deliberately separate from :func:`retrieve_nodes`: it never asks
+    the vector store for a query vector, so a down/slow embedding provider
+    cannot turn a keyword-searchable knowledge base into a failed turn. The
+    regular hybrid path remains the primary one; callers use this only after
+    that path raises.
+    """
+    top_k = max(1, int(top_k))
+    config = retrieval_config_from_settings()
+    candidate_top_k = config.rerank_candidate_top_k(top_k)
+    bm25_cls = _import_bm25_retriever()
+    if bm25_cls is None:
+        raise RuntimeError("BM25 retriever package is not available")
+
+    if document_keys is not None:
+        scoped = _scoped_index(
+            index,
+            tuple(sorted(set(document_keys))),
+            str(raw_root) if raw_root else "",
+        )
+        if scoped is None:
+            return []
+        nodes = list(scoped.docstore.docs.values())
+        if not nodes:
+            return []
+        count = min(candidate_top_k, len(nodes))
+        retriever = bm25_cls.from_defaults(
+            nodes=nodes, similarity_top_k=count, token_pattern=BM25_TOKEN_PATTERN
+        )
+        return [hit for hit in retriever.retrieve(query) if (hit.score or 0) > 0][:top_k]
+
+    retriever = build_bm25_retriever(index, storage_dir, top_k=candidate_top_k)
+    if retriever is None:
+        raise RuntimeError("BM25 retriever could not be built")
+    # A no-match query otherwise yields top-k score-0 nodes, which would look
+    # like grounding to the answer model. Fallback returning nothing is more
+    # honest than returning unrelated text.
+    return [hit for hit in retriever.retrieve(query) if (hit.score or 0) > 0][:top_k]
+
+
 __all__ = [
     "BM25_PERSIST_DIRNAME",
     "bm25_available",
@@ -454,5 +504,6 @@ __all__ = [
     "build_retriever",
     "effective_retrieval_profile",
     "persist_bm25_retriever",
+    "retrieve_bm25_nodes",
     "retrieve_nodes",
 ]

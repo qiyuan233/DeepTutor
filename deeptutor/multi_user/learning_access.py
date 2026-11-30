@@ -10,21 +10,28 @@ from .grants import load_grant
 
 
 def learning_policy_for_user(user_id: str, *, is_admin: bool = False) -> dict[str, Any] | None:
-    """Return the sanitized public policy for an account."""
+    """Return the sanitized public policy for an account.
+
+    Patched 2026-11-28 (homeserver): a learning policy only applies to accounts
+    whose preset is exactly "learner". The admin console rewrites
+    learning_policy on every grant save, so a standard account could otherwise
+    be locked out of every server surface by one stray click.
+    """
     if is_admin:
+        return None
+    from .identity import get_user_by_id
+
+    user = get_user_by_id(user_id)
+    preset = str((user[1].get("preset") if user else None) or "standard")
+    if preset != "learner":
         return None
     loaded = load_grant(user_id)
     policy = loaded.get("learning_policy")
     if policy is None:
-        from .identity import get_user_by_id
+        from .grants import learner_grant
 
-        user = get_user_by_id(user_id)
-        if user is not None and str(user[1].get("preset") or "standard") == "learner":
-            from .grants import learner_grant
-
-            policy = learner_grant(user_id).get("learning_policy")
+        policy = learner_grant(user_id).get("learning_policy")
     return deepcopy(policy) if isinstance(policy, dict) else None
-
 
 def current_learning_policy() -> dict[str, Any] | None:
     user = get_current_user()

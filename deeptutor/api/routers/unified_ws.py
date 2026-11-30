@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 from typing import Any
+from uuid import uuid4
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import TypeAdapter, ValidationError
@@ -62,6 +63,15 @@ async def unified_websocket(ws: WebSocket) -> None:
         container = get_application_container()
         await container.start()
     turns = container.turns
+
+    # Knowledge-base indexes are pinned for the lifetime of this socket. The
+    # chat page keeps the socket open while the learner is studying, so the
+    # first query loads the index and later queries reuse it; closing the page
+    # releases the pin and drops the index instead of waiting for the idle TTL.
+    from deeptutor.services.rag.index_lease import CURRENT_KB_LEASE
+
+    kb_lease_id = uuid4().hex
+    kb_lease_token = CURRENT_KB_LEASE.set(kb_lease_id)
 
     async def safe_send(data: dict[str, Any]) -> None:
         nonlocal closed
@@ -392,5 +402,15 @@ async def unified_websocket(ws: WebSocket) -> None:
         closed = True
         for key in list(subscription_tasks):
             await stop_subscription(key)
+        try:
+            CURRENT_KB_LEASE.reset(kb_lease_token)
+        except Exception:
+            pass
+        try:
+            from deeptutor.services.rag.pipelines.llamaindex import storage as index_storage
+
+            index_storage.release_index_lease(kb_lease_id)
+        except Exception:
+            logger.exception("Failed to release knowledge-base index lease")
         if user_token is not None:
             reset_current_user(user_token)
