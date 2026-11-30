@@ -58,20 +58,39 @@ cd web && npm run build
 
 ## Weekly maintenance report
 
-`home-server/deploy/maintenance/weekly_check.py` is a read-only collector. A
-systemd user timer runs it every Sunday evening and writes a Markdown report to
-`/data/backups/deeptutor-maintenance/reports/latest.md`. It does **not** merge,
-install, or push; the agent reviews the report and reports before any change.
+`home-server/deploy/maintenance/weekly_check.py` collects read-only facts, and
+`weekly_job.py` adds an AI analysis using the configured task model. A
+**system** timer starts the job every **Friday at 23:00**, writes the report to
+`/data/www/maintenance/latest.md` and the status to
+`/data/services/deeptutor/maintenance/weekly_state.json`, then powers off the
+server. The home page shows a clickable “每周维护报告” row; after Saturday
+power-on the report remains available at `/maintenance/`.
 
-Install the timer:
+The job deliberately leaves the server on if collection or the AI call fails,
+so a failure can be inspected. It never merges, installs, or pushes anything.
+
+Install:
 
 ```sh
-cp home-server/deploy/systemd/deeptutor-maintenance.* ~/.config/systemd/user/
-cp home-server/deploy/maintenance/weekly_check.py \
-   /data/services/deeptutor/maintenance/weekly_check.py
+sudo install -m 644 home-server/deploy/systemd/deeptutor-weekly-maintenance.* \
+  /etc/systemd/system/
+install -m 644 home-server/deploy/systemd/home-tasks.* \
+  ~/.config/systemd/user/
+sudo install -m 755 home-server/deploy/maintenance/weekly_check.py \
+  /data/services/deeptutor/maintenance/weekly_check.py
+sudo install -m 755 home-server/deploy/maintenance/weekly_job.py \
+  /data/services/deeptutor/maintenance/weekly_job.py
+install -m 755 home-server/deploy/maintenance/home_tasks.py \
+  /data/services/deeptutor/maintenance/home_tasks.py
+sudo systemctl daemon-reload
+sudo systemctl enable --now deeptutor-weekly-maintenance.timer
 systemctl --user daemon-reload
-systemctl --user enable --now deeptutor-maintenance.timer
+systemctl --user enable --now home-tasks.timer
 ```
+
+`home-tasks.timer` refreshes `/data/www/tasks.json` every minute for the home
+page. The old Sunday/Saturday user-report timer is disabled to avoid duplicate
+runs.
 
 ## Rollback
 

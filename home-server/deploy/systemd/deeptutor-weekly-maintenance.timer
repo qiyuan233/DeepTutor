@@ -1,0 +1,11 @@
+[Unit]
+Description=Run DeepTutor weekly report and AI analysis
+
+[Timer]
+OnCalendar=Fri 23:00
+AccuracySec=1s
+Persistent=false
+Unit=deeptutor-weekly-maintenance.service
+
+[Install]
+WantedBy=timers.target

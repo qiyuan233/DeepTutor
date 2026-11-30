@@ -1,0 +1,11 @@
+[Unit]
+Description=DeepTutor weekly report and AI analysis
+After=network-online.target caddy.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /data/services/deeptutor/maintenance/weekly_job.py
+TimeoutStartSec=900
+Nice=10
+IOSchedulingClass=idle

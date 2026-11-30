@@ -1,0 +1,7 @@
+[Unit]
+Description=Build the home page scheduled-task snapshot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /data/services/deeptutor/maintenance/home_tasks.py
+Nice=10

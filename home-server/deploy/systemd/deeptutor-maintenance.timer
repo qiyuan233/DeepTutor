@@ -2,7 +2,7 @@
 Description=Run DeepTutor maintenance report weekly
 
 [Timer]
-OnCalendar=Sun 19:07
+OnCalendar=Sat 04:07
 Persistent=true
 RandomizedDelaySec=300
 
