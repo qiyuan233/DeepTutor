@@ -1,0 +1,21 @@
+[Unit]
+Description=Ollama BGE-M3 embedding service (DeepTutor only)
+After=network-online.target
+Wants=network-online.target podman-network-carrier.service
+After=network-online.target podman-network-carrier.service
+
+[Container]
+Image=docker.io/ollama/ollama:latest
+ContainerName=ollama-embed
+Network=host
+Environment=OLLAMA_HOST=0.0.0.0:11434
+Environment=OLLAMA_KEEP_ALIVE=-1
+Volume=/data/services/ollama:/root/.ollama:Z
+PodmanArgs=--cpus=4
+
+[Service]
+Restart=always
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

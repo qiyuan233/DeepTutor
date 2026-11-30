@@ -1,0 +1,19 @@
+[Unit]
+Description=DeepTutor host metrics sampler (CPU/memory/PSI/cgroup)
+Documentation=file:///data/services/deeptutor/metrics/README.md
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /data/services/deeptutor/metrics/host_sampler.py
+Restart=always
+RestartSec=5
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=64M
+CPUQuota=10%
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target

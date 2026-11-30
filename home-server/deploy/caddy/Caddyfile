@@ -1,0 +1,279 @@
+# =============================================================================
+# 本地服务器统一入口 —— Caddy 反向代理
+#   宿主机 192.168.1.11，容器 Network=host，直接绑定 443 / 80
+#   证书：Caddy 内部 CA（local_certs），根证书在
+#         /data/services/caddy/data/caddy/pki/authorities/local/root.crt
+#   客户端装一次根证书即永久绿锁；不用域名、不依赖外网、不用 Let's Encrypt
+# =============================================================================
+
+{
+	# 所有站点都用 Caddy 自建 CA 签发，仅内网可信
+	local_certs
+
+	# 关掉 admin API：配置只能靠重启容器生效，减少攻击面
+	admin off
+	# 关机时最多等 5 秒优雅退出；避免有活动 WebSocket 时一直等
+	grace_period 5s
+
+	# 只信内网来源的 X-Forwarded-*，防止外部伪造真实 IP 绕过限流
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+# -----------------------------------------------------------------------------
+# HTTP -> HTTPS 永久跳转
+# 浏览器书签存成 http://192.168.1.11/deeptutor 也会自动升级成 https
+# -----------------------------------------------------------------------------
+http://192.168.1.11 {
+	redir https://{host}{uri} permanent
+}
+
+# -----------------------------------------------------------------------------
+# 主入口
+# -----------------------------------------------------------------------------
+https://192.168.1.11, https://100.90.82.119, https://hs.lan {
+	encode zstd gzip
+
+	# 只允许内网与 Tailscale 网段访问，其余一律 403
+	@blocked not remote_ip 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12 100.64.0.0/10
+	handle @blocked {
+		respond "Forbidden: home LAN only" 403
+	}
+
+	# -------------------------------------------------------------------------
+	# DeepTutor 客户端导航的双前缀纠正
+	# 前端 WorkspaceNavigation.tsx 有两处把 window.location.pathname（已含
+	# /deeptutor）直接喂给 Next router，Next 再加一次 basePath，于是变成
+	# /deeptutor/deeptutor/chat -> 404（页面只剩 Next 的 not-found）。
+	# 这里 301 拉回单前缀，后台 RSC 请求与地址栏都能自愈。
+	# -------------------------------------------------------------------------
+	@dt_double path_regexp ^/deeptutor(/deeptutor/.*)$
+	redir @dt_double {re.dt_double.1} 301
+
+	# -------------------------------------------------------------------------
+	# DeepTutor 品牌图绕开 Next 图片优化器
+	# <Image> 组件生成的 url 参数是 src 的字面值（/brand/xxx.png，无 basePath），
+	# optimizer 在服务端按字面路径取图 -> 404 "internal response is invalid"。
+	# Caddy 的 uri replace 只改 URL.Path 不动 query，补不了这个前缀；
+	# 这里把这两条 optimizer 请求直接重写到原图，浏览器按 CSS 尺寸缩放。
+	# （内网带宽不是瓶颈；若前端以后新增 brand 图，照此再加一条。）
+	# -------------------------------------------------------------------------
+	@dt_img_logo {
+		path /deeptutor/_next/image
+		query url=/brand/color-logo.png
+	}
+	handle @dt_img_logo {
+		rewrite * /deeptutor/brand/color-logo.png
+		reverse_proxy http://127.0.0.1:3782
+	}
+	@dt_img_word {
+		path /deeptutor/_next/image
+		query url=/brand/color-word.png
+	}
+	handle @dt_img_word {
+		rewrite * /deeptutor/brand/color-word.png
+		reverse_proxy http://127.0.0.1:3782
+	}
+
+	# -------------------------------------------------------------------------
+	# Cockpit —— 服务器管理台
+	# Cockpit 337 的 index.html 由 Go 代码硬编码 <base href="/">，不认子路径：
+	#   - 直连 /            -> 200
+	#   - 直连 /cockpit/    -> 404
+	#   - X-Forwarded-Prefix 无效（实测仍是 <base href="/">）
+	# 而它的 WebSocket 路径是 /cockpit/socket，与静态资源 /static/ /base1/ 不同源，
+	# 想在一个前缀下既要 strip（页面）又不 strip（socket）做不到。
+	# 结论：改独立端口 9091，共享同一张 192.168.1.11 证书，浏览器不会因为端口不同报警。
+	# /cockpit/ 保留为跳转，书签和入口页原本指过来的链接不会 404。
+	# -------------------------------------------------------------------------
+	handle /cockpit* {
+		redir https://{host}:9091/ permanent
+	}
+
+	# -------------------------------------------------------------------------
+	# DeepTutor 的 WebSocket
+	# Next.js standalone 的 server.js 不处理 WS 升级，必须剥掉前缀后直连
+	# FastAPI 后端 8001。8001 只绑 127.0.0.1，外部无法直连。
+	# -------------------------------------------------------------------------
+	handle /deeptutor {
+		# Next.js 是 trailingSlash=false：/deeptutor/ 会 308 回 /deeptutor，
+		# 所以这里不能 redir 到带斜杠版本，否则 301/308 死循环。直接反代。
+		reverse_proxy 127.0.0.1:3782 {
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+	@dt_ws path /deeptutor/ws /deeptutor/ws/*
+	handle @dt_ws {
+		uri strip_prefix /deeptutor
+		reverse_proxy 127.0.0.1:8001 {
+			# WS 必须立即冲刷，否则握手帧被缓冲导致连接超时
+			flush_interval -1
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+
+	# -------------------------------------------------------------------------
+	# DeepTutor 其余全部路径（页面、_next 静态资源、/api/**）
+	# 这里绝对不能 strip：Next.js 自己带 basePath=/deeptutor，
+	# 剥掉前缀会让它找不到路由，全部 404。
+	# -------------------------------------------------------------------------
+	handle /deeptutor/* {
+		reverse_proxy 127.0.0.1:3782 {
+			# 聊天/报告生成走 SSE 流式，超时给足
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+
+	# -------------------------------------------------------------------------
+	# Homepage 已于 2026-11-28 下线：其卡片聚合功能与根导航页 / 完全重叠，
+	# 指标展示与 Cockpit (:9091) 重叠，两者都不如保留单一入口。
+	# 这里留一条 410，让老书签看到明确原因，而不是被下面的静态兜底
+	# 静默返回 index.html（200）让人以为服务还在。
+	# -------------------------------------------------------------------------
+	handle /Homepage* {
+		respond "Homepage has been removed (2026-11-28). Use / or https://192.168.1.11:9091/" 410
+	}
+	@homepage_lower path_regexp ^/homepage(/.*)?$
+	redir @homepage_lower / 301
+
+	# -------------------------------------------------------------------------
+	# DeepTutor 前端硬编码的根路径品牌资源
+	# 前端有三处原生 <img src="/brand/color-logo.png">（SidebarShell.tsx:308、
+	# AppShell.tsx:120、ClassicSidebarShell.tsx:196），不受 basePath 影响，
+	# 请求直接打到根路径，落到下面的静态兜底会拿到 index.html 而不是图片。
+	# 只接管 /brand/* 一个命名空间，不影响根导航页自己的静态文件。
+	# -------------------------------------------------------------------------
+	handle /brand/* {
+		rewrite * /deeptutor{uri}
+		reverse_proxy http://127.0.0.1:3782
+	}
+	handle /provider-icons/* {
+		rewrite * /deeptutor{uri}
+		reverse_proxy http://127.0.0.1:3782
+	}
+	handle /agent-icons/* {
+		rewrite * /deeptutor{uri}
+		reverse_proxy http://127.0.0.1:3782
+	}
+	handle /knowledge-engine-icons/* {
+		rewrite * /deeptutor{uri}
+		reverse_proxy http://127.0.0.1:3782
+	}
+
+	# -------------------------------------------------------------------------
+	# Claude Code（CloudCLI 容器，模型走 DeepSeek）
+	#   镜像构建期已把前端静态资源前缀改成 /ClaudeCode/，前端据此识别 basename；
+	#   但它的 API / WebSocket 仍按站点根路径调用，所以下面几条根路径也一起转发。
+	# -------------------------------------------------------------------------
+	# 少了结尾斜杠时补上，否则前端拿到的相对路径会算错
+	@cc_bare path /ClaudeCode
+	redir @cc_bare /ClaudeCode/ 308
+	handle_path /ClaudeCode/* {
+		reverse_proxy 127.0.0.1:3001 {
+			header_up X-Forwarded-Prefix /ClaudeCode
+			# 聊天流式输出和终端 WebSocket 可能长时间没有数据，不能掐
+			flush_interval -1
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+	# CloudCLI 前端固定用这些根路径调后端
+	handle /api/* {
+		reverse_proxy 127.0.0.1:3001 {
+			flush_interval -1
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+	@dt_chat_ws {
+		path /ws /ws/*
+		query dt_workspace=*
+	}
+	handle @dt_chat_ws {
+		reverse_proxy 127.0.0.1:8001 {
+			flush_interval -1
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+
+	handle /ws {
+		reverse_proxy 127.0.0.1:3001 {
+			flush_interval -1
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+	handle /shell {
+		reverse_proxy 127.0.0.1:3001 {
+			flush_interval -1
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+	handle /health {
+		reverse_proxy 127.0.0.1:3001
+	}
+
+	# -------------------------------------------------------------------------
+	# 根路径：主管理页 / 服务导航（静态页，后续加服务就往这里加卡片）
+	# -------------------------------------------------------------------------
+	handle {
+		root * /www
+		try_files {path} /index.html
+		file_server
+	}
+
+	# 访问日志
+	log {
+		output file /logs/access.log {
+			roll_size 20MiB
+			roll_keep 5
+		}
+		format console
+	}
+}
+
+# -----------------------------------------------------------------------------
+# Cockpit 专用站点 —— 独立端口 9091
+# 为什么不用 /cockpit/ 子路径：Cockpit 的 index.html 由 Go 代码硬编码
+# <base href="/">，X-Forwarded-Prefix 无效；而它的 WebSocket 走 /cockpit/socket，
+# 与静态资源 /static/ /base1/ 不同源 —— 一个前缀下无法同时满足 strip 与不 strip。
+# 证书由同一套 local_certs 自动签发，浏览器对 443 / 9091 用同一张证书。
+# -----------------------------------------------------------------------------
+https://192.168.1.11:9091, https://100.90.82.119:9091, https://hs.lan:9091 {
+	encode zstd gzip
+
+	@blocked not remote_ip 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12 100.64.0.0/10
+	handle @blocked {
+		respond "Forbidden: home LAN only" 403
+	}
+
+	reverse_proxy http://127.0.0.1:9090 {
+		flush_interval -1
+		transport http {
+			read_timeout 1h
+			write_timeout 1h
+		}
+	}
+}

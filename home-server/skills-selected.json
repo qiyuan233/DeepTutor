@@ -1,0 +1,74 @@
+{
+  "reviewed_at": "2026-11-30",
+  "hub": "https://eduhub.deeptutor.info",
+  "audience": {
+    "admin": "parent/self-study and lesson planning",
+    "learner": "learner account; English homework, reading, habits"
+  },
+  "skills": [
+    {
+      "ref": "eduhub:clawhub-english-homework-grader",
+      "name": "english-homework-grader",
+      "version": "1.1.0",
+      "why": "Grades 3-6 English written homework, including dictation and fill-in-the-blank; matches the K-12 English homework levels."
+    },
+    {
+      "ref": "eduhub:flashcard-deck",
+      "name": "flashcard-deck",
+      "version": "1.0.0",
+      "why": "Turns vocabulary, phrases, and grammar points into atomic spaced-repetition cards; supports weekly dictation review."
+    },
+    {
+      "ref": "eduhub:unblock-reading",
+      "name": "unblock-reading",
+      "version": "1.0.0",
+      "why": "Chinese-by-default passage-level coaching; explains only the sentence/paragraph that blocks reading instead of rewriting the whole text."
+    },
+    {
+      "ref": "eduhub:study-habit-coach",
+      "name": "study-habit-coach",
+      "version": "1.0.0",
+      "why": "Small repeatable study routines and reflection; complements the existing weekly habit plan."
+    },
+    {
+      "ref": "eduhub:socratic-tutor",
+      "name": "socratic-tutor",
+      "version": "1.0.0",
+      "why": "Guides with one question at a time instead of giving answers; fits mastery-style tutoring and homework help."
+    },
+    {
+      "ref": "eduhub:lesson-plan-studio",
+      "name": "lesson-plan-studio",
+      "version": "1.0.0",
+      "why": "Teacher-facing lesson design with objectives, guided practice, checks for understanding, and differentiation."
+    },
+    {
+      "ref": "eduhub:clawhub-language-tutor-en",
+      "name": "language-tutor-en",
+      "version": "1.0.0",
+      "why": "Adult English speaking/writing coach with Chinglish correction and professional-writing patterns; useful for the adult learner account."
+    }
+  ],
+  "skipped": [
+    {
+      "name": "primary-school-homework",
+      "why": "Explicitly designed for grades 1-3; the deployment does not target grades 1-3."
+    },
+    {
+      "name": "bilingual-study-coach",
+      "why": "Targets English-medium university coursework; too advanced for the current use case."
+    },
+    {
+      "name": "study-planner",
+      "why": "Includes a Python schedule generator; the deployment already has a preferred weekly planning workflow."
+    },
+    {
+      "name": "concept-explainer",
+      "why": "Overlaps Socratic Tutor; keep the manifest smaller."
+    },
+    {
+      "name": "essay-feedback",
+      "why": "Overlaps english-homework-grader for the current grade level."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+[Unit]
+Description=DeepTutor 1.7.4 (source build + dt_adaptive 因材施教)
+Documentation=https://github.com/HKUDS/DeepTutor
+Wants=network-online.target
+# 开机顺序：Caddy 入口先起；随后 deeptutor，最后 claude-code（2026-11-29 开机实测：两个 pasta 容器并发初始化会报 Invalid argument）
+After=network-online.target caddy.service
+# 关机时让用户级 D-Bus 等容器停完再停，避免 podman rm 抢跑出现 broken pipe
+After=dbus.service
+# 等默认路由网卡载波，避免 pasta 在链路 Up 前复制路由失败
+Wants=podman-network-carrier.service
+After=podman-network-carrier.service
+# 本地 BGE-M3 常驻服务：先起 embedding，再起 deeptutor
+Wants=ollama-embed.service
+After=ollama-embed.service
+
+[Container]
+Image=localhost/deeptutor:1.7.4-adaptive
+ContainerName=deeptutor
+Pull=never
+AutoUpdate=disabled
+
+# 只发布到回环，对外一律走 Caddy：https://192.168.1.11/deeptutor/
+# 8001 是后端 API，本身没有任何认证，绝不能绑 0.0.0.0
+PublishPort=127.0.0.1:3782:3782
+PublishPort=127.0.0.1:8001:8001
+
+# 数据卷：/data 是独立分区，重装系统不丢；deploy.sh 会把属主改成当前用户
+Volume=/data/services/deeptutor/data:/app/data:Z
+# 补丁：非 learner 账号忽略学习策略（2026-11-28）
+Volume=/data/services/deeptutor/patches/learning_access.py:/app/deeptutor/multi_user/learning_access.py:ro
+Volume=/data/services/deeptutor/patches/knowledge_access.py:/app/deeptutor/multi_user/knowledge_access.py:ro
+
+# rootless keep-id：容器内 uid 1000 映射到宿主机当前用户，
+# 官方 entrypoint 检测到非 root 会跳过 PUID 重映射，与镜像设计一致
+UserNS=keep-id
+
+Environment=TZ=Asia/Shanghai
+Environment=MALLOC_ARENA_MAX=2
+Environment=DEEPTUTOR_MASTERY_MEMORY_CONDENSATION=on
+Environment=NLTK_DATA=/app/data/nltk_data
+Environment=DEEPTUTOR_EMBEDDING_TIMEOUT_SECONDS=8
+
+# 8 GB 内存机器的护栏：给构建/其他服务留 4 GB
+PodmanArgs=--memory=4g
+PodmanArgs=--memory-swap=6g
+PodmanArgs=--cpus=3
+
+HealthCmd=python /app/healthcheck.py
+HealthInterval=30s
+HealthTimeout=10s
+HealthStartPeriod=120s
+HealthRetries=3
+HealthOnFailure=restart
+
+Tmpfs=/tmp:rw,size=512m,mode=1777
+[Service]
+Restart=always
+# 失败后隔 5 秒再试，避免默认 100ms 连续重试撞车
+RestartSec=5
+TimeoutStartSec=420
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target
