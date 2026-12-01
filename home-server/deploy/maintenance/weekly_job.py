@@ -2,9 +2,9 @@
 """Friday-night DeepTutor maintenance: collect, AI-analyze, publish, shutdown.
 
 The script runs as a system service (root) from a systemd timer. It writes a
-status file for the home page, a Markdown report under /data/www, and then
-powers off only after a successful AI analysis. ``--no-shutdown`` exists for
-manual testing and never powers off.
+status file and a private Markdown report under the maintenance directory
+(never the public web root), and then powers off only after a successful AI
+analysis. ``--no-shutdown`` exists for manual testing and never powers off.
 """
 
 from __future__ import annotations
@@ -21,12 +21,23 @@ import urllib.request
 MAINT = Path("/data/services/deeptutor/maintenance")
 CATALOG = Path("/data/services/deeptutor/data/user/settings/model_catalog.json")
 BACKUP_REPORT = Path("/data/backups/deeptutor-maintenance/reports/latest.md")
-WEB_DIR = Path("/data/www/maintenance")
+REPORT_DIR = MAINT / "reports"
 STATE = MAINT / "weekly_state.json"
 
 
 def now_iso() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def hand_to_account_owner(path: Path) -> None:
+    """Keep private reports readable by the human account, never by the web server."""
+    try:
+        import pwd
+
+        owner = pwd.getpwnam("zeng")
+        os.chown(path, owner.pw_uid, owner.pw_gid)
+    except (KeyError, OSError):
+        pass
 
 
 def write_state(**fields) -> None:
@@ -62,12 +73,12 @@ def task_llm() -> tuple[str, str, str]:
 def analyze(report: str) -> str:
     key, base, model = task_llm()
     prompt = (
-        "你是本地 DeepTutor 服务器的维护助手。根据下面的只读周报，用中文给出简洁分析。\n"
+        "你是家庭 DeepTutor 服务器的维护助手。根据下面的只读周报，用中文给出简洁分析。\n"
         "只依据报告，不要编造。输出四节：\n"
         "1. 本周值得合入的产品更新（没有就明确写“没有”）；\n"
         "2. 建议新增、保留或跳过的技能及理由；\n"
         "3. 风险、回滚点和需要人工确认的事项；\n"
-        "4. 给管理员/学习账号的后续建议。\n"
+        "4. 给家长/学习者的后续建议。\n"
         "不要输出 API key、token、密码或内部路径之外的敏感信息。\n\n"
         f"周报：\n{report[:24000]}"
     )
@@ -77,7 +88,7 @@ def analyze(report: str) -> str:
             {
                 "model": model,
                 "messages": [
-                    {"role": "system", "content": "你是谨慎、具体的本地服务器维护助手。"},
+                    {"role": "system", "content": "你是谨慎、具体的家庭服务器维护助手。"},
                     {"role": "user", "content": prompt},
                 ],
                 "temperature": 0.2,
@@ -103,7 +114,7 @@ def main() -> int:
         phase="collecting",
         status="running",
         started_at=now_iso(),
-        report_url="/maintenance/",
+        report_url="",
         message="正在收集上游和技能中心信息…",
     )
     try:
@@ -119,20 +130,24 @@ def main() -> int:
             phase="analyzing",
             status="running",
             started_at=now_iso(),
-            report_url="/maintenance/",
+            report_url="",
             message="信息已收集，AI 正在分析…",
         )
         analysis = analyze(report)
         combined = report.rstrip() + "\n\n---\n\n## AI 分析\n\n" + analysis + "\n"
-        WEB_DIR.mkdir(parents=True, exist_ok=True)
-        (WEB_DIR / "latest.md").write_text(combined, encoding="utf-8")
-        os.chmod(WEB_DIR / "latest.md", 0o644)
+        REPORT_DIR.mkdir(parents=True, exist_ok=True)
+        os.chmod(REPORT_DIR, 0o700)
+        report_file = REPORT_DIR / "latest.md"
+        report_file.write_text(combined, encoding="utf-8")
+        os.chmod(report_file, 0o600)
+        hand_to_account_owner(REPORT_DIR)
+        hand_to_account_owner(report_file)
         write_state(
             phase="done",
             status="success",
             started_at=None,
             finished_at=now_iso(),
-            report_url="/maintenance/",
+            report_url="",
             message="AI 分析完成；周六可查看报告。",
             report_chars=len(combined),
         )
@@ -148,7 +163,7 @@ def main() -> int:
             status="failed",
             started_at=None,
             finished_at=now_iso(),
-            report_url="/maintenance/",
+            report_url="",
             message=f"{type(exc).__name__}: {str(exc)[:300]}",
         )
         print(f"weekly maintenance failed: {type(exc).__name__}: {exc}", file=sys.stderr)

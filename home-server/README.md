@@ -61,10 +61,10 @@ cd web && npm run build
 `home-server/deploy/maintenance/weekly_check.py` collects read-only facts, and
 `weekly_job.py` adds an AI analysis using the configured task model. A
 **system** timer starts the job every **Friday at 23:00**, writes the report to
-`/data/www/maintenance/latest.md` and the status to
-`/data/services/deeptutor/maintenance/weekly_state.json`, then powers off the
-server. The home page shows a clickable “每周维护报告” row; after Saturday
-power-on the report remains available at `/maintenance/`.
+`/data/services/deeptutor/maintenance/reports/latest.md` (mode 600) and the
+status to `/data/services/deeptutor/maintenance/weekly_state.json`, then powers
+off the server. The report is private and is not served by the web root; after
+Saturday power-on it is available from the host/Cockpit only.
 
 The job deliberately leaves the server on if collection or the AI call fails,
 so a failure can be inspected. It never merges, installs, or pushes anything.

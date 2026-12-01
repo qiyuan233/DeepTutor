@@ -274,7 +274,7 @@ def weekly_task() -> list[dict]:
     message = str(state.get("message") or label)
     return [
         {
-            "scope": "本地服务器",
+            "scope": "家庭服务器",
             "name": "每周维护报告",
             "schedule": "周五 23:00",
             "next": None,
@@ -283,7 +283,7 @@ def weekly_task() -> list[dict]:
             "last_status": label,
             "detail": message,
             "source": "weekly-maintenance",
-            "url": "/maintenance/",
+            "url": "",
         }
     ]
 
