@@ -1,0 +1,6 @@
+short_description: "Browse, search and read the user's Knowledge Center libraries, including libraries not attached to this conversation."
+when_to_use: "Use when the user asks about material in their Knowledge Center — list libraries or files, find a passage by meaning, or read specific pages of an indexed document. Use list first when the library or doc id is unknown."
+input_format: "{\"action\": \"list|search|read\", \"library\": \"optional library name or id\", \"query\": \"required for search\", \"doc_id\": \"required for read\", \"pages\": [1, 2], \"top_k\": 5}."
+guideline: "This is the read-only Knowledge Center surface, separate from rag/kb_files (which only see the KBs attached to this turn). Search returns raw passages with filename, page and chunk id; cite them. Read returns page text. Never use it to write, delete, re-index or change a library."
+note: "If the requested library is unavailable or not ready, report the structured error instead of inventing content. Search results are capped; use read for exact pages."
+phase: "exploration"

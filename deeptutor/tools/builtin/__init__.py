@@ -2433,6 +2433,7 @@ CONFIGURABLE_BUILTIN_TOOL_NAMES: tuple[str, ...] = (
     "research_lit",
     "rag",
     "kb_files",
+    "knowledge_search",
     "knowledge_frontier",
     "read_source",
     "propose_book_edit",

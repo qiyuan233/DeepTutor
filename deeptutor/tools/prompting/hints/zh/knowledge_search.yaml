@@ -1,0 +1,6 @@
+short_description: "浏览、检索和读取用户的知识中心库，包括没有挂载到当前对话的库。"
+when_to_use: "当用户询问知识中心里的材料时使用——列出库或文件、按语义查找片段、读取已索引文档的指定页。库名或文档 id 不清楚时先调用 list。"
+input_format: "{\"action\": \"list|search|read\", \"library\": \"可选，库名或库 id\", \"query\": \"search 必填\", \"doc_id\": \"read 必填\", \"pages\": [1, 2], \"top_k\": 5}。"
+guideline: "这是只读的知识中心入口，和只看到本轮挂载 KB 的 rag/kb_files 不同。search 返回带文件名、页码和 chunk id 的原始片段，引用时要带上来源；read 返回指定页文本。绝不能用来写入、删除、重建索引或修改知识库。"
+note: "库不可用或未就绪时，如实返回结构化错误，不要编造内容。搜索结果有长度上限；需要精确原文时用 read。"
+phase: "exploration"

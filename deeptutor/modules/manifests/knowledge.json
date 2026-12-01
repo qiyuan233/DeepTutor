@@ -22,7 +22,8 @@
     "deeptutor/services/web_source",
     "deeptutor/services/config/knowledge_base_config.py",
     "deeptutor/services/workspace/kb_move.py",
-    "deeptutor/tools/rag_tool.py"
+    "deeptutor/tools/rag_tool.py",
+    "deeptutor/tools/knowledge_search.py"
   ],
   "capabilities": {},
   "loops": {
@@ -44,6 +45,10 @@
     "kb_files": {
       "class_path": "deeptutor.tools.builtin:KbFilesTool",
       "order": 6
+    },
+    "knowledge_search": {
+      "class_path": "deeptutor.tools.knowledge_search:KnowledgeSearchTool",
+      "order": 8
     },
     "obsidian_search": {
       "class_path": "deeptutor.capabilities.obsidian.tools:ObsidianSearchTool",
