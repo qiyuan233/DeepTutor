@@ -78,6 +78,23 @@ python -m compileall deeptutor
 cd web && npm run build
 ```
 
+## Releases
+
+The fork uses its own release tags, for example
+`v1.7.4-home.20261203`. Pushing the tag triggers
+`.github/workflows/home-release.yml`, which creates a GitHub Release with
+generated commit notes:
+
+```sh
+cd /data/build/dt-fork-custom
+git tag -a v1.7.4-home.20261203 -m "Markji export + course tutor"
+git push ssh-fork v1.7.4-home.20261203
+```
+
+Upstream Docker, PyPI, and desktop release workflows ignore tags containing
+`-home`, so the fork does not publish upstream artifacts. Record the deployed
+image ID, rollback image, and validation result in the release notes.
+
 ## Weekly maintenance report
 
 `home-server/deploy/maintenance/weekly_check.py` collects read-only facts, and

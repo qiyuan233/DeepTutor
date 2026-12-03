@@ -1,0 +1,42 @@
+name: Home Server Release
+
+# Publishing a tag such as v1.7.4-home.20261203 creates a GitHub Release.
+# Upstream Docker/PyPI/desktop workflows skip tags containing "-home".
+on:
+  push:
+    tags:
+      - 'v*-home*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Create GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          make_latest: true
+          draft: false
+          prerelease: false
+          body: |
+            DeepTutor home-server 自定义版本。
+
+            - 代码提交：`${{ github.sha }}`
+            - 分支：`homeServer`（`main` 同步镜像）
+            - 镜像与回滚说明：`home-server/README.md`、`home-server/CHANGELOG-*.md`
+            - 这是本地部署 fork，不是上游官方发布。
+
+            发布说明由 GitHub 根据本 tag 之前的提交自动生成；镜像 ID 和验证结果以对应部署记录为准。
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

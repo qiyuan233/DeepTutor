@@ -82,6 +82,22 @@ cd web && npm run build
 生产机的具体镜像名、卷路径、回滚命令见 [`home-server/README.md`](home-server/README.md)。
 部署前请先阅读该文件，并确认 `/data` 备份可用。
 
+## 版本发布
+
+推送形如 `v1.7.4-home.20261203` 的 tag 会自动创建 GitHub Release：
+
+```sh
+cd /data/build/dt-fork-custom
+git tag -a v1.7.4-home.20261203 -m "Markji export + course tutor"
+git push ssh-fork v1.7.4-home.20261203
+```
+
+工作流：`.github/workflows/home-release.yml`。Release notes 会自动带上该 tag 之前的提交列表；
+建议发布后在说明里补上本次镜像 ID、回退镜像和验证结果。
+
+上游的 Docker / PyPI / desktop 发布 workflow 会跳过带 `-home` 的 tag，不会误发上游制品。
+这是 fork 自己的版本序列，和上游 `HKUDS/DeepTutor` 的 Releases 分开。
+
 ## 备份与回滚
 
 - 镜像：`localhost/deeptutor:1.7.4-adaptive`

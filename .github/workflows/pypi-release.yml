@@ -43,7 +43,8 @@ concurrency:
 jobs:
   validate-release-tag:
     name: Validate release tag
-    if: startsWith(inputs.tag || github.event.release.tag_name, 'v')
+    # Home-server releases are not upstream PyPI package versions.
+    if: ${{ startsWith(inputs.tag || github.event.release.tag_name, 'v') && !contains(inputs.tag || github.event.release.tag_name, '-home') }}
     runs-on: ubuntu-latest
     steps:
       - name: Require a package version tag
