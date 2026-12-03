@@ -483,7 +483,7 @@ export default function NoteWorkspace({
       editor.current?.setEditable(true)
     }
   }
-  const exportFile = async (format: 'md' | 'docx' | 'anki') => {
+  const exportFile = async (format: 'md' | 'docx' | 'anki' | 'markji') => {
     try {
       await flush()
       const doc = latest.current!
@@ -491,12 +491,14 @@ export default function NoteWorkspace({
         format === 'docx'
           ? await exportCoWriterDocx({ title: doc.title, content: doc.content })
           : format === 'anki'
-            ? await exportNoteFlashcards(doc.id)
-            : new Blob([doc.content], { type: 'text/markdown' })
+            ? await exportNoteFlashcards(doc.id, 'anki')
+            : format === 'markji'
+              ? await exportNoteFlashcards(doc.id, 'markji')
+              : new Blob([doc.content], { type: 'text/markdown' })
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `${doc.title || 'Note'}.${format === 'anki' ? 'txt' : format}`
+      link.download = `${doc.title || 'Note'}.${format === 'anki' || format === 'markji' ? 'txt' : format}`
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (err) {

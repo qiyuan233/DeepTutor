@@ -123,5 +123,10 @@ The pre-change image and data backup are recorded on the server under
 
 Selected community skills and the rationale are in
 `home-server/skills-selected.json`. They are installed into the DeepTutor admin
-catalog and granted to the learner account; they are not vendored into this
-repository.
+catalog and granted to the learner account; community skills are not vendored
+into this repository.
+
+The local `course-tutor` skill is the exception: its source is
+`home-server/skills/course-tutor/SKILL.md`, it is text-only (no scripts or
+network access), and it is granted to the learner account alongside the hub
+skills.

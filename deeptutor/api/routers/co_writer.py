@@ -850,6 +850,18 @@ async def export_all_flashcards() -> Response:
     return _anki_text_response(render_anki_export(cards), "deeptutor-flashcards.txt")
 
 
+@router.get("/documents/flashcards/export/markji")
+async def export_all_markji_flashcards() -> Response:
+    """Download every notebook flashcard as Markji text import."""
+    from deeptutor.notes.markji_export import render_markji_export
+    from deeptutor.notes.anki_export import cards_from_storage
+
+    cards = cards_from_storage(get_co_writer_storage())
+    if not cards:
+        raise HTTPException(status_code=404, detail="No flashcards to export")
+    return _anki_text_response(render_markji_export(cards), "deeptutor-markji.txt")
+
+
 @router.get("/documents/{doc_id}", response_model=DocumentResponse)
 async def get_document(doc_id: str) -> DocumentResponse:
     """Get a single Co-Writer document by id."""
@@ -1094,6 +1106,24 @@ async def export_document_flashcards(doc_id: str) -> Response:
     return _anki_text_response(
         render_anki_export(cards), _txt_download_filename(document.title or "flashcards")
     )
+
+
+@router.get("/documents/{doc_id}/flashcards/export/markji")
+async def export_document_markji_flashcards(doc_id: str) -> Response:
+    """Download one note's flashcards as Markji text import."""
+    from deeptutor.notes.markji_export import render_markji_export
+    from deeptutor.notes.anki_export import cards_from_document
+
+    storage = get_co_writer_storage()
+    document = storage.load_document(_validate_doc_id(doc_id))
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    cards = cards_from_document(document)
+    if not cards:
+        raise HTTPException(status_code=404, detail="This note has no flashcards to export")
+    base = _txt_download_filename(document.title or "flashcards")
+    filename = f"{base[:-4]}-markji.txt" if base.lower().endswith(".txt") else f"{base}-markji.txt"
+    return _anki_text_response(render_markji_export(cards), filename)
 
 
 class ReviewCardRequest(BaseModel):

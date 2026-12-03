@@ -49,6 +49,14 @@
       "why": "Adult English speaking/writing coach with Chinglish correction and professional-writing patterns; useful for adult learners."
     }
   ],
+  "custom_skills": [
+    {
+      "name": "course-tutor",
+      "version": "1.0.0",
+      "path": "home-server/skills/course-tutor/SKILL.md",
+      "why": "Course-scoped tutoring: hints before answers, source citations, Learn/Answer modes, and a no-hint check. Local text-only skill, not from the hub."
+    }
+  ],
   "skipped": [
     {
       "name": "primary-school-homework",

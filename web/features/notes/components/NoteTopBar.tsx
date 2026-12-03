@@ -80,7 +80,7 @@ export default function NoteTopBar({
   onCreatePage: () => void
   onMetadata: (patch: Partial<NotePage>) => void
   onInsertFavorite: () => void
-  onExport: (format: 'md' | 'docx' | 'anki') => void
+  onExport: (format: 'md' | 'docx' | 'anki' | 'markji') => void
 }) {
   const { t } = useTranslation()
   const feature = useShelfFeature('/co-writer')
@@ -312,17 +312,30 @@ export default function NoteTopBar({
                   <span className="flex-1">{t('Export Word')}</span>
                 </button>
                 {pageHasFlashcards(page.blocks) && (
-                  <button
-                    role="menuitem"
-                    className="dt-menu-item"
-                    onClick={() => {
-                      setOpen(false)
-                      onExport('anki')
-                    }}
-                  >
-                    <FileDown size={14} />
-                    {t('Export flashcards (Anki)')}
-                  </button>
+                  <>
+                    <button
+                      role="menuitem"
+                      className="dt-menu-item"
+                      onClick={() => {
+                        setOpen(false)
+                        onExport('anki')
+                      }}
+                    >
+                      <FileDown size={14} />
+                      {t('Export flashcards (Anki)')}
+                    </button>
+                    <button
+                      role="menuitem"
+                      className="dt-menu-item"
+                      onClick={() => {
+                        setOpen(false)
+                        onExport('markji')
+                      }}
+                    >
+                      <FileDown size={14} />
+                      {t('Export flashcards (Markji)')}
+                    </button>
+                  </>
                 )}
                 <p className="dt-note-menu-note">
                   {t('Word export keeps text and source links; interactive blocks become static.')}

@@ -29,9 +29,35 @@
 | 2026-12-01 | Operations privacy | Moved weekly and operations reports out of the public web root into private files. | Reduce public exposure; reports remain host/Cockpit-only. |
 | 2026-12-03 | Read-aloud | Language-aware segmented TTS: local Piper alba for English, Edge Xiaoxiao for Chinese; prefetch each language run; cancel synthesis on stop. | Low English latency, more natural Chinese, no full-paragraph wait. |
 | 2026-12-03 | Selection toolbar | Order changed to Ask Dito / picker / Add to chat / Read aloud; menu aligned left. | Put Read at the far right and Ask Dito at the far left. |
+| 2026-12-03 | Flashcards | Added Markji (墨墨记忆卡) text export next to Anki in the notebook export menu. | The file imports directly through Markji's text batch-card flow. |
+| 2026-12-03 | Skills | Added the local `course-tutor` skill and granted it to the learner account. | Course-scoped hints before answers, citations, and a no-hint check. |
+| 2026-12-03 | Experiment | Ran a Chopper 0.31B compression/rerank experiment. | Kept the current retrieval path; see the experiment report. |
+| 2026-12-03 | Research | Surveyed existing progressive knowledge-base projects. | No low-cost maintainable fit yet; postponed pending upstream. |
 | 2026-12-03 | Docs / repository | Added bilingual change docs; organized `main` / `homeServer` / `originalBackup`. | Clear roles for code, official snapshot, and the default branch. |
 
 Detailed deployment notes: [home-server/README.md](home-server/README.md).
+
+## Flashcard export (Markji)
+
+When a notebook page contains flashcards, its export menu shows **Export
+flashcards (Markji)** next to the Anki item. The downloaded `.txt` uses
+Markji's batch-card format: `###` chapter headings, a standalone `===` between
+cards, and a standalone `—` between front and back, with blank lines around
+each separator. Literal separator lines inside card text are prefixed with a
+zero-width space so they cannot split the batch.
+
+In Markji, use **New deck → Batch cards → Import from text**, confirm the three
+separator dropdowns (`###`, `===`, `—`), and import a 3-card sample before the
+full file. One import batch goes into one deck.
+
+## Experiments and research
+
+- [Chopper experiment](home-server/CHOPPER-EXPERIMENT-20261203.md): quality,
+  memory, and latency of the 0.31B compressor/reranker, and why the current
+  retrieval path was kept.
+- [Progressive KB survey](home-server/PROGRESSIVE-KB-RESEARCH-20261203.md):
+  existing GitHub implementations, their fit with DeepTutor Mastery Path, and
+  why implementation is postponed.
 
 ## Architecture
 

@@ -53,10 +53,16 @@ export async function noteRequest<T>(path: string, body?: unknown, method = 'POS
   return response.json()
 }
 
-export async function exportNoteFlashcards(docId?: string): Promise<Blob> {
+export type FlashcardExportFormat = 'anki' | 'markji'
+
+export async function exportNoteFlashcards(
+  docId?: string,
+  format: FlashcardExportFormat = 'anki'
+): Promise<Blob> {
+  const suffix = format === 'markji' ? '/markji' : ''
   const path = docId
-    ? `/api/documents/${encodeURIComponent(docId)}/flashcards/export`
-    : `/api/documents/flashcards/export`
+    ? `/api/documents/${encodeURIComponent(docId)}/flashcards/export${suffix}`
+    : `/api/documents/flashcards/export${suffix}`
   const response = await apiFetch(apiUrl(path), { cache: 'no-store' })
   if (!response.ok) {
     const detail = await response.json().catch(() => null)
