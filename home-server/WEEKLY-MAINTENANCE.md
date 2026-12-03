@@ -39,5 +39,8 @@ Run once a week, preferably while nobody is using the server.
    - Commit customizations on `homeServer`.
    - Push `homeServer` to the fork as the working backup.
    - `main` is kept as a mirror of `homeServer`; do not develop on `main`.
+   - For a user-visible deployment, create and push a tag such as
+     `v1.7.4-home.20261203`; `.github/workflows/home-release.yml` creates the
+     GitHub Release automatically.
    - Report: upstream changes worth taking, skipped changes and why, skills
      added/skipped and why, test results, rollback image/data paths.
