@@ -8,10 +8,18 @@ After=network-online.target podman-network-carrier.service
 Image=docker.io/ollama/ollama:latest
 ContainerName=ollama-embed
 Network=host
-Environment=OLLAMA_HOST=0.0.0.0:11434
+Environment=OLLAMA_HOST=192.168.1.11:11434
 Environment=OLLAMA_KEEP_ALIVE=-1
 Volume=/data/services/ollama:/root/.ollama:Z
-PodmanArgs=--cpus=4
+PodmanArgs=--cpus=3
+PodmanArgs=--memory=2560m
+PodmanArgs=--memory-swap=2560m
+HealthCmd=ollama list
+HealthInterval=30s
+HealthTimeout=10s
+HealthStartPeriod=30s
+HealthRetries=3
+HealthOnFailure=restart
 
 [Service]
 Restart=always
