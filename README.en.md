@@ -7,12 +7,18 @@
 >
 > [中文 README](README.md)
 
+## Branches
+
+- `homeServer`: working branch with the custom changes. `main` mirrors this branch.
+- `originalBackup`: official upstream `main` snapshot, used for the weekly
+  upstream-vs-stored comparison.
+
 ## What is customized
 
 | Area | Change | Purpose |
 | --- | --- | --- |
 | Learning memory | Mastery-memory summarization runs asynchronously after the answer; uses the configured task model. | Avoid blocking replies and reasoning-token truncation. |
-| Local embedding | Ollama BGE-M3 F16, 1024 dimensions, with a Q4 profile kept for rollback. | Avoid remote embedding timeouts; resident local model. |
+| Local embedding | Ollama BGE-M3 F16, 1024 dimensions; the old Q4 profile has been removed. | Avoid remote embedding timeouts; resident local model. |
 | Retrieval reliability | BM25-only fallback when query embedding fails. | One failed vector query no longer breaks the whole retrieval turn. |
 | Read-aloud | Language-aware segmented TTS: English uses a local Piper British voice, Chinese uses Edge Xiaoxiao; the next language run is prefetched. | Keep English latency low while allowing natural Chinese. |
 | Reverse proxy | Next.js `basePath`, WebSocket, `/api`, and `/files` prefix handling. | Run normally under `/deeptutor`. |

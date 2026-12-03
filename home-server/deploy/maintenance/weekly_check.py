@@ -2,7 +2,8 @@
 """Weekly, read-only DeepTutor maintenance report.
 
 Collects enough facts for the next review without touching the running service:
-upstream/fork commit state, latest release, and the EduHub catalog snapshot.
+upstream state, the stored originalBackup snapshot, latest release, and the
+EduHub catalog snapshot.
 It never merges, installs, or pushes anything.
 """
 
@@ -16,6 +17,7 @@ import urllib.request
 
 UPSTREAM = "HKUDS/DeepTutor"
 FORK = "qiyuan233/DeepTutor"
+BACKUP_BRANCH = "originalBackup"
 EDUHUB = "https://eduhub.deeptutor.info/api/v1"
 OUT_DIR = Path("/data/backups/deeptutor-maintenance/reports")
 CURRENT_BASE = "v1.7.4"
@@ -54,7 +56,7 @@ def main() -> int:
         "",
         "> Read-only snapshot. No merge, install, or push was performed.",
         "",
-        "## Upstream / fork",
+        "## Upstream / stored originalBackup",
         "",
     ]
     try:
@@ -67,35 +69,48 @@ def main() -> int:
         release = {}
         report.append(f"- Latest release lookup failed: `{type(exc).__name__}`")
 
+    backup_sha = ""
     try:
         upstream_main = get_json(
             f"https://api.github.com/repos/{UPSTREAM}/commits?sha=main&per_page=1"
         )[0]
-        fork_main = get_json(
-            f"https://api.github.com/repos/{FORK}/commits?sha=main&per_page=1"
+        backup_commit = get_json(
+            f"https://api.github.com/repos/{FORK}/commits?sha={BACKUP_BRANCH}&per_page=1"
         )[0]
+        backup_sha = str(backup_commit.get("sha") or "")
         report += [
             f"- Upstream main: `{str(upstream_main.get('sha'))[:10]}`",
-            f"- Fork main: `{str(fork_main.get('sha'))[:10]}`",
+            f"- Stored {BACKUP_BRANCH}: `{backup_sha[:10]}`",
             "",
         ]
     except Exception as exc:  # noqa: BLE001
-        report.append(f"- Main-branch lookup failed: `{type(exc).__name__}`")
+        report.append(f"- Branch lookup failed: `{type(exc).__name__}`")
         report.append("")
 
-    try:
-        compare = get_json(
-            f"https://api.github.com/repos/{UPSTREAM}/compare/"
-            f"{urllib.parse.quote(str(release.get('tag_name') or CURRENT_BASE))}...main"
-        )
-        report += [
-            f"- Commits since latest release: **{compare.get('total_commits', 0)}** "
-            f"(ahead {compare.get('ahead_by', 0)}, behind {compare.get('behind_by', 0)})",
-        ]
-        for row in (compare.get("commits") or [])[:30]:
-            report.append(commit_line(row))
-    except Exception as exc:  # noqa: BLE001
-        report.append(f"- Compare lookup failed: `{type(exc).__name__}`")
+    if backup_sha:
+        try:
+            compare = get_json(
+                f"https://api.github.com/repos/{UPSTREAM}/compare/"
+                f"{urllib.parse.quote(backup_sha)}...main"
+            )
+            report += [
+                f"- Commits since stored {BACKUP_BRANCH}: "
+                f"**{compare.get('total_commits', 0)}** "
+                f"(ahead {compare.get('ahead_by', 0)}, "
+                f"behind {compare.get('behind_by', 0)})",
+            ]
+            for row in (compare.get("commits") or [])[:30]:
+                report.append(commit_line(row))
+            files = compare.get("files") or []
+            if files:
+                report.append(f"- Changed files in that comparison: **{len(files)}**")
+                for row in files[:30]:
+                    report.append(
+                        f"  - `{row.get('filename')}` "
+                        f"(+{row.get('additions', 0)}/-{row.get('deletions', 0)})"
+                    )
+        except Exception as exc:  # noqa: BLE001
+            report.append(f"- Upstream/stored compare failed: `{type(exc).__name__}`")
     report.append("")
 
     report += ["## EduHub snapshot", ""]

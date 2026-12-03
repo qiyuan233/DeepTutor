@@ -4,8 +4,10 @@ Run once a week, preferably while nobody is using the server.
 
 1. **Fetch, do not merge blindly**
    - `git fetch upstream main --tags`
-   - `git fetch fork main`
-   - Compare the fork's current base with upstream tags/main.
+   - `git fetch fork originalBackup`
+   - Compare **upstream main** with the stored **`originalBackup`** snapshot.
+   - `originalBackup` contains official upstream code only; do not put custom
+     DeepTutor changes in it. Refresh it only after a reviewed upstream sync.
    - Ignore maintainer-only CI/labeler commits unless they affect this fork.
    - Record product-code commits, migrations, release notes, and breaking changes.
 
@@ -34,7 +36,8 @@ Run once a week, preferably while nobody is using the server.
    - Check service health and container memory/CPU.
 
 5. **Backup and report**
-   - Commit customizations on `home-server/YYYY-MM-DD` (never force-push).
-   - Push the branch to the fork as a backup.
+   - Commit customizations on `homeServer`.
+   - Push `homeServer` to the fork as the working backup.
+   - `main` is kept as a mirror of `homeServer`; do not develop on `main`.
    - Report: upstream changes worth taking, skipped changes and why, skills
      added/skipped and why, test results, rollback image/data paths.
