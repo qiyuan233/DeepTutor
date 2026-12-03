@@ -6,6 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/HKUDS/DeepTutor">上游项目</a> ·
+  <a href="README.en.md">English summary</a> ·
   <a href="home-server/README.md">部署与回滚说明</a> ·
   <a href="home-server/skills-selected.json">技能清单</a> ·
   <a href="home-server/WEEKLY-MAINTENANCE.md">周维护清单</a>
@@ -16,9 +17,9 @@
 | 方向 | 改动 | 目的 |
 | --- | --- | --- |
 | 学习记忆 | mastery 记忆摘要改为**回答后异步**，使用任务模型 `qwen-flash` | 不再让摘要阻塞回答，避免 reasoning token 挤占摘要导致 `MemoryTruncated` |
-| 本地 embedding | 接入 Ollama **BGE-M3 F16（1024 维）**，保留 Q4 profile 作为回滚 | 去掉 DashScope 查询超时；模型常驻，查询约 0.1–0.2 秒 |
+| 本地 embedding | 接入 Ollama **BGE-M3 F16（1024 维）**，旧 Q4 profile 已清理 | 去掉 DashScope 查询超时；模型常驻，查询约 0.1–0.2 秒 |
 | 检索可靠性 | embedding 失败时回退 **BM25-only** | 单次向量查询失败不再让整轮知识库检索报错 |
-| 语音 | TTS 改成流式响应，边合成边播放；停止时释放音频源 | 长回答更早听到声音，停止后及时取消 edge-tts |
+| 语音 | 中英混合分段朗读：英文走本地 Piper alba，中文走 Edge 晓晓；前端按语言片段预取；停止时取消合成 | 英文本地低延迟，中文更自然，长回复不等待整段 |
 | 反向代理 | Next.js `basePath` / WebSocket `/ws` / `/api` / `/files` 前缀处理 | 支持在 `/deeptutor` 子路径下正常工作和聊天 |
 | 检索性能 | 打开中的聊天页通过 WebSocket lease 固定知识库索引 | 页面打开时保持索引热加载，关闭后释放 |
 | 稳定性 | LLM/embedding 超时、流式响应和多用户访问的本地加固 | 适配单机 8 GB 环境 |
@@ -26,11 +27,14 @@
 
 详细的前端/后端改动和文件列表见 [`home-server/README.md`](home-server/README.md)。
 
+2026-12-03 的中英混合朗读、选区工具栏改动：[中文](home-server/CHANGELOG-20261203.zh-CN.md) · [English](home-server/CHANGELOG-20261203.md)。
+
 ## 运行架构
 
 - **DeepTutor**：Next.js 前端 + FastAPI 后端，Podman rootless 容器，数据挂载在 `/data/services/deeptutor/data`。
 - **Caddy**：对外入口，DeepTutor 挂在 `/deeptutor/` 子路径。
-- **Ollama**：本地 BGE-M3 embedding，host 网络，常驻模型；Q4 和 F16 都保留。
+- **Ollama**：本地 BGE-M3 embedding，host 网络，常驻模型；当前 F16 常驻；旧 Q4 已清理。
+- **Piper TTS sidecar**：独立的 rootless 容器，英文 `en_GB-alba-medium` 本地合成，中文转发 Edge `zh-CN-XiaoxiaoNeural`，按语言片段拼接。
 - **NLTK 数据**：持久卷 `/app/data/nltk_data`，供 BM25 重建使用。
 - **数据库/索引**：SQLite 会话库、LlamaIndex FAISS 索引；旧索引版本保留，可回滚。
 

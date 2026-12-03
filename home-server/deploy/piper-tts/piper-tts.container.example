@@ -1,0 +1,31 @@
+[Unit]
+Description=Local Piper + Edge Chinese TTS gateway for DeepTutor
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=localhost/piper-tts:latest
+ContainerName=piper-tts
+AutoUpdate=disabled
+PublishPort=5002:5002
+# Replace /srv/piper-tts/models with the directory containing the model files.
+# Model binaries are not stored in the DeepTutor repository.
+Volume=/srv/piper-tts/models:/models:ro,Z
+Environment=PIPER_MODEL=/models/en_GB-alba-medium.onnx
+Environment=PIPER_VOICE=en_GB-alba-medium
+Environment=PIPER_ZH_VOICE=zh-CN-XiaoxiaoNeural
+Environment=PIPER_API_KEY=CHANGE_ME
+Environment=PIPER_MAX_CHARS=4096
+Environment=TZ=Asia/Shanghai
+PodmanArgs=--cpus=2 --memory=2g --memory-swap=2g
+HealthCmd=curl -fsS http://127.0.0.1:5002/health
+HealthInterval=30s
+HealthRetries=3
+HealthStartPeriod=20s
+HealthTimeout=5s
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

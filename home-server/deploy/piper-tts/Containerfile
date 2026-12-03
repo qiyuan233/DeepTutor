@@ -1,0 +1,14 @@
+FROM docker.io/library/python:3.11-slim
+
+ENV PIP_NO_CACHE_DIR=1 \
+    PYTHONUNBUFFERED=1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+RUN pip install piper-tts edge-tts
+
+COPY piper_server.py /app/piper_server.py
+WORKDIR /app
+EXPOSE 5002
+ENTRYPOINT ["python3", "/app/piper_server.py"]

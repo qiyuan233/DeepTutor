@@ -11,6 +11,8 @@ commits). It intentionally does **not** contain:
 
 ## What is customized
 
+Bilingual change log: [English](CHANGELOG-20261203.md) · [中文](CHANGELOG-20261203.zh-CN.md).
+
 ### Frontend
 
 - `web/next.config.js`: optional `DEEPTUTOR_WEB_BASE_PATH` basePath/assetPrefix
@@ -18,9 +20,11 @@ commits). It intentionally does **not** contain:
 - `web/lib/workspace-scope.ts`: prefix backend `/ws`, `/api`, `/files` URLs when
   a reverse proxy mounts the app under a prefix; match on the pathname only so
   `/ws?dt_workspace=...` is handled correctly.
-- `web/components/voice/SpeechButton.tsx`: use the chunked
-  `/api/voice/tts/stream` endpoint so playback starts before the whole answer is
-  synthesized; release the audio source on stop to cancel edge-tts.
+- `web/components/voice/SpeechButton.tsx`: split a reply into short
+  language runs, prefetch the next run, and play runs in order. English runs
+  are capped at 120 characters and Chinese runs at 60 characters; the total is
+  capped at 4,000. The component preserves stop, auto-play, playback-rate, and
+  selection read-aloud behavior.
 
 ### Backend
 
@@ -35,6 +39,23 @@ commits). It intentionally does **not** contain:
 - Multi-user learning/knowledge access patches.
 - `services/rag/index_lease.py` and the adaptive module manifest.
 
+### TTS sidecar (2026-12-03)
+
+`home-server/deploy/piper-tts/` contains the language-aware TTS gateway used by
+this fork. It is a separate rootless container that exposes an OpenAI-style
+`/v1/audio/speech` endpoint:
+
+- English: local Piper `en_GB-alba-medium`.
+- Chinese: Microsoft Edge `zh-CN-XiaoxiaoNeural`, decoded and concatenated with
+  the English PCM before MP3 encoding.
+- The gateway keeps the Piper model resident, uses a 2 GiB memory limit and two
+  CPUs, and requires a bearer key from `PIPER_API_KEY`.
+- Model files, the real API key, and all user data stay outside the repository.
+
+See [CHANGELOG-20261203.md](CHANGELOG-20261203.md) and
+[CHANGELOG-20261203.zh-CN.md](CHANGELOG-20261203.zh-CN.md) for the design,
+limitations, and validation results.
+
 ### Deployment
 
 `home-server/deploy/` contains copies of the systemd/quadlet/Caddy/metrics
@@ -48,7 +69,7 @@ them to another machine.
 # The home server uses:
 #   localhost/deeptutor:1.7.4-adaptive
 #   /data/services/deeptutor/data -> /app/data
-#   Ollama BGE-M3 Q4 on host network, endpoint http://169.254.1.2:11434/api/embed
+#   Ollama BGE-M3 F16 on host network, endpoint http://169.254.1.2:11434/api/embed
 
 # Backend sanity:
 python -m compileall deeptutor

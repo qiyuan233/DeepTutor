@@ -93,27 +93,6 @@ export default function SelectionActions({
         className="flex items-stretch overflow-hidden rounded-xl bg-[var(--foreground)] text-[var(--background)] shadow-lg"
         style={{ height: BAR_HEIGHT }}
       >
-        <PlayAudioButton
-          key={text}
-          content={text}
-          autoPlayFresh={false}
-          selection
-
-          className={`${segment} w-10 justify-center`}
-        />
-        <span aria-hidden="true" className="my-2 w-px bg-[color-mix(in_srgb,var(--background)_22%,transparent)]" />
-        <button
-          type="button"
-          onClick={onAddToChat}
-          className={`${segment} flex-1 justify-center`}
-        >
-          <TextQuote size={14} strokeWidth={1.8} aria-hidden="true" />
-          {t("Add to chat")}
-        </button>
-        <span
-          aria-hidden="true"
-          className="my-2 w-px bg-[color-mix(in_srgb,var(--background)_22%,transparent)]"
-        />
         <button
           type="button"
           onClick={() => onAsk(DITO)}
@@ -137,12 +116,36 @@ export default function SelectionActions({
             className={`transition-transform ${menuOpen ? "rotate-180" : ""}`}
           />
         </button>
+        <span
+          aria-hidden="true"
+          className="my-2 w-px bg-[color-mix(in_srgb,var(--background)_22%,transparent)]"
+        />
+        <button
+          type="button"
+          onClick={onAddToChat}
+          className={`${segment} flex-1 justify-center`}
+        >
+          <TextQuote size={14} strokeWidth={1.8} aria-hidden="true" />
+          {t("Add to chat")}
+        </button>
+        <span
+          aria-hidden="true"
+          className="my-2 w-px bg-[color-mix(in_srgb,var(--background)_22%,transparent)]"
+        />
+        <PlayAudioButton
+          key={text}
+          content={text}
+          autoPlayFresh={false}
+          selection
+
+          className={`${segment} w-10 justify-center`}
+        />
       </div>
 
       {menuOpen ? (
         <div
           role="menu"
-          className={`absolute right-0 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--popover,var(--card))] p-1 text-[var(--foreground)] shadow-lg ${
+          className={`absolute left-0 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--popover,var(--card))] p-1 text-[var(--foreground)] shadow-lg ${
             menuAbove ? "bottom-full mb-1.5" : "top-full mt-1.5"
           }`}
           style={{ width: MENU_WIDTH, maxHeight: MENU_MAX_HEIGHT }}
