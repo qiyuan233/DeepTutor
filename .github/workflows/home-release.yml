@@ -19,24 +19,55 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          fetch-tags: true
+
+      - name: Build release notes
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          manual="home-server/releases/${TAG}.md"
+          if [ -f "$manual" ]; then
+            cp "$manual" release-notes.md
+          else
+            {
+              echo "DeepTutor home-server 自定义版本 \`${TAG}\`。"
+              echo
+              echo "- 代码提交：\`${GITHUB_SHA}\`"
+              echo "- 分支：\`homeServer\`（\`main\` 同步镜像）"
+              echo "- 这是本地部署 fork，不是上游官方发布。"
+              echo
+              echo "## 本版增量改动"
+              echo
+              prev=$(git tag --list 'v*-home*' --sort=-version:refname | grep -vx "$TAG" | head -1 || true)
+              if [ -n "$prev" ] && ! git merge-base --is-ancestor "$prev" "$TAG"; then
+                prev=""
+              fi
+              if [ -n "$prev" ]; then
+                echo "相对于 \`${prev}\`："
+                echo
+                git log --pretty=format:'- %s (%h)' "${prev}..${TAG}"
+              else
+                echo "首次发布：以下列出该 tag 之前的最近提交。"
+                echo
+                git log --max-count=80 --pretty=format:'- %s (%h)' "$TAG"
+              fi
+              echo
+              echo
+              echo "**Full Changelog**: https://github.com/${GITHUB_REPOSITORY}/commits/${TAG}"
+            } > release-notes.md
+          fi
+          cat release-notes.md
 
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
           name: ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
-          generate_release_notes: true
+          body_path: release-notes.md
           make_latest: true
           draft: false
           prerelease: false
-          body: |
-            DeepTutor home-server 自定义版本。
-
-            - 代码提交：`${{ github.sha }}`
-            - 分支：`homeServer`（`main` 同步镜像）
-            - 镜像与回滚说明：`home-server/README.md`、`home-server/CHANGELOG-*.md`
-            - 这是本地部署 fork，不是上游官方发布。
-
-            发布说明由 GitHub 根据本 tag 之前的提交自动生成；镜像 ID 和验证结果以对应部署记录为准。
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

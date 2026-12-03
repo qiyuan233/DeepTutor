@@ -92,8 +92,11 @@ git tag -a v1.7.4-home.20261203 -m "Markji export + course tutor"
 git push ssh-fork v1.7.4-home.20261203
 ```
 
-工作流：`.github/workflows/home-release.yml`。Release notes 会自动带上该 tag 之前的提交列表；
-建议发布后在说明里补上本次镜像 ID、回退镜像和验证结果。
+工作流：`.github/workflows/home-release.yml`。它会优先使用
+`home-server/releases/<tag>.md`；没有这个文件时，自动生成相对上一个
+`v*-home*` tag 的增量提交列表，首次发布则回退到相对上游 `v1.7.4` 的提交列表。
+修改 `home-server/releases/<tag>.md` 并 push 会通过
+`.github/workflows/sync-release-notes.yml` 同步更新已有 Release 的说明。
 
 上游的 Docker / PyPI / desktop 发布 workflow 会跳过带 `-home` 的 tag，不会误发上游制品。
 这是 fork 自己的版本序列，和上游 `HKUDS/DeepTutor` 的 Releases 分开。

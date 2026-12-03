@@ -1,0 +1,53 @@
+name: Sync Home Release Notes
+
+# Update an existing home-server Release when its curated notes file changes.
+# This keeps the first release's full change list editable without deleting
+# or recreating the tag/release.
+on:
+  push:
+    branches:
+      - main
+      - homeServer
+    paths:
+      - 'home-server/releases/*.md'
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    name: Update release body
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Update releases from changed notes files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            changed=$(git show --name-only --pretty=format: "$AFTER" -- 'home-server/releases/*.md')
+          else
+            changed=$(git diff --name-only "$BEFORE" "$AFTER" -- 'home-server/releases/*.md')
+          fi
+          if [ -z "$changed" ]; then
+            echo "No release notes changed."
+            exit 0
+          fi
+          while IFS= read -r file; do
+            [ -n "$file" ] || continue
+            tag=$(basename "$file" .md)
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release edit "$tag" --notes-file "$file"
+              echo "Updated release $tag from $file"
+            else
+              echo "Release $tag does not exist yet; skipping $file"
+            fi
+          done <<< "$changed"
