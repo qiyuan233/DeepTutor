@@ -16,24 +16,22 @@
 
 ## What is customized
 
-| Area | Change | Purpose |
-| --- | --- | --- |
-| Learning memory | Mastery-memory summarization runs asynchronously after the answer; uses the configured task model. | Avoid blocking replies and reasoning-token truncation. |
-| Local embedding | Ollama BGE-M3 F16, 1024 dimensions; the old Q4 profile has been removed. | Avoid remote embedding timeouts; resident local model. |
-| Retrieval reliability | BM25-only fallback when query embedding fails. | One failed vector query no longer breaks the whole retrieval turn. |
-| Read-aloud | Language-aware segmented TTS: English uses a local Piper British voice, Chinese uses Edge Xiaoxiao; the next language run is prefetched. | Keep English latency low while allowing natural Chinese. |
-| Reverse proxy | Next.js `basePath`, WebSocket, `/api`, and `/files` prefix handling. | Run normally under `/deeptutor`. |
-| Retrieval performance | An open chat WebSocket leases the knowledge-base index until the page closes. | Keep the index warm while the page is open. |
-| Stability | Timeout and multi-user hardening for the single-host deployment. | Fit an 8 GB home server. |
-| Skills | Selected EduHub skills installed into the admin catalog. | English homework, flashcards, reading, habits, tutoring, and lesson planning. |
+| Date | Area | Change | Purpose |
+| --- | --- | --- | --- |
+| 2026-11-30 | Learning memory | Mastery-memory summarization runs asynchronously after the answer; uses the configured task model. | Avoid blocking replies and reasoning-token truncation. |
+| 2026-11-30 | Local embedding | Ollama BGE-M3 F16, 1024 dimensions; the old Q4 profile has been removed. | Avoid remote embedding timeouts; resident local model. |
+| 2026-11-30 | Retrieval reliability | BM25-only fallback when query embedding fails. | One failed vector query no longer breaks the whole retrieval turn. |
+| 2026-11-30 | Reverse proxy | Next.js `basePath`, WebSocket, `/api`, and `/files` prefix handling. | Run normally under `/deeptutor`. |
+| 2026-11-30 | Retrieval performance | An open chat WebSocket leases the knowledge-base index until the page closes. | Keep the index warm while the page is open. |
+| 2026-11-30 | Stability | Timeout and multi-user hardening for the single-host deployment. | Fit an 8 GB home server. |
+| 2026-11-30 | Skills | Selected EduHub skills installed into the admin catalog. | English homework, flashcards, reading, habits, tutoring, and lesson planning. |
+| 2026-12-01 | Knowledge search | Added the read-only `knowledge_search` tool. | Search the local knowledge base from chat without writing data. |
+| 2026-12-01 | Operations privacy | Moved weekly and operations reports out of the public web root into private files. | Reduce public exposure; reports remain host/Cockpit-only. |
+| 2026-12-03 | Read-aloud | Language-aware segmented TTS: local Piper alba for English, Edge Xiaoxiao for Chinese; prefetch each language run; cancel synthesis on stop. | Low English latency, more natural Chinese, no full-paragraph wait. |
+| 2026-12-03 | Selection toolbar | Order changed to Ask Dito / picker / Add to chat / Read aloud; menu aligned left. | Put Read at the far right and Ask Dito at the far left. |
+| 2026-12-03 | Docs / repository | Added bilingual change docs; organized `main` / `homeServer` / `originalBackup`. | Clear roles for code, official snapshot, and the default branch. |
 
 Detailed deployment notes: [home-server/README.md](home-server/README.md).
-
-### Change timeline
-
-- **2026-11-30** — established the custom branch (now `homeServer`): `/deeptutor` base path, WebSocket/API prefix handling, multi-user access, local BGE-M3 F16 embeddings, knowledge-base index lease, selected skills, and Friday maintenance.
-- **2026-12-01** — added the read-only `knowledge_search` tool; moved weekly and operations reports out of the public web root into private files.
-- **2026-12-03** — language-aware segmented read-aloud (local Piper alba for English, Edge Xiaoxiao for Chinese, with prefetching); selection toolbar order changed to Ask Dito / picker / Add to chat / Read; bilingual change docs; branch layout updated to `main` / `homeServer` / `originalBackup`. See [English changelog](home-server/CHANGELOG-20261203.md) · [中文](home-server/CHANGELOG-20261203.zh-CN.md).
 
 ## Architecture
 

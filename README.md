@@ -15,24 +15,22 @@
 
 ## 这个分支改了什么
 
-| 方向 | 改动 | 目的 |
-| --- | --- | --- |
-| 学习记忆 | mastery 记忆摘要改为**回答后异步**，使用任务模型 `qwen-flash` | 不再让摘要阻塞回答，避免 reasoning token 挤占摘要导致 `MemoryTruncated` |
-| 本地 embedding | 接入 Ollama **BGE-M3 F16（1024 维）**，旧 Q4 profile 已清理 | 去掉 DashScope 查询超时；模型常驻，查询约 0.1–0.2 秒 |
-| 检索可靠性 | embedding 失败时回退 **BM25-only** | 单次向量查询失败不再让整轮知识库检索报错 |
-| 语音 | 中英混合分段朗读：英文走本地 Piper alba，中文走 Edge 晓晓；前端按语言片段预取；停止时取消合成 | 英文本地低延迟，中文更自然，长回复不等待整段 |
-| 反向代理 | Next.js `basePath` / WebSocket `/ws` / `/api` / `/files` 前缀处理 | 支持在 `/deeptutor` 子路径下正常工作和聊天 |
-| 检索性能 | 打开中的聊天页通过 WebSocket lease 固定知识库索引 | 页面打开时保持索引热加载，关闭后释放 |
-| 稳定性 | LLM/embedding 超时、流式响应和多用户访问的本地加固 | 适配单机 8 GB 环境 |
-| 技能 | 精选 EduHub 技能并授权给学习账号 | 英语作业批改、抽认卡、阅读、学习习惯、苏格拉底式引导、课程备课 |
+| 时间 | 方向 | 改动 | 目的 |
+| --- | --- | --- | --- |
+| 2026-11-30 | 学习记忆 | mastery 记忆摘要改为**回答后异步**，使用任务模型 `qwen-flash` | 不再让摘要阻塞回答，避免 reasoning token 挤占摘要导致 `MemoryTruncated` |
+| 2026-11-30 | 本地 embedding | 接入 Ollama **BGE-M3 F16（1024 维）**，旧 Q4 profile 已清理 | 去掉 DashScope 查询超时；模型常驻，查询约 0.1–0.2 秒 |
+| 2026-11-30 | 检索可靠性 | embedding 失败时回退 **BM25-only** | 单次向量查询失败不再让整轮知识库检索报错 |
+| 2026-11-30 | 反向代理 | Next.js `basePath` / WebSocket `/ws` / `/api` / `/files` 前缀处理 | 支持在 `/deeptutor` 子路径下正常工作和聊天 |
+| 2026-11-30 | 检索性能 | 打开中的聊天页通过 WebSocket lease 固定知识库索引 | 页面打开时保持索引热加载，关闭后释放 |
+| 2026-11-30 | 稳定性 | LLM/embedding 超时、流式响应和多用户访问的本地加固 | 适配单机 8 GB 环境 |
+| 2026-11-30 | 技能 | 精选 EduHub 技能并授权给学习账号 | 英语作业批改、抽认卡、阅读、学习习惯、苏格拉底式引导、课程备课 |
+| 2026-12-01 | 知识检索 | 增加只读 `knowledge_search` 工具 | 聊天中可直接检索本地知识库，且不写数据 |
+| 2026-12-01 | 运维隐私 | 周报和运维报告移出公共 web root，改为私有文件 | 减少公开暴露，报告只从宿主/Cockpit 查看 |
+| 2026-12-03 | 朗读 | 中英混合分段朗读：英文走本地 Piper alba，中文走 Edge 晓晓；前端按语言片段预取；停止时取消合成 | 英文本地低延迟，中文更自然，长回复不等待整段 |
+| 2026-12-03 | 选区工具栏 | 顺序改为“问 Dito / 下拉 / 添加到对话框 / 朗读”；菜单左对齐 | 朗读按钮在最右，问 Dito 在最左，操作更顺手 |
+| 2026-12-03 | 文档 / 仓库 | 补充双语变更文档；整理 `main` / `homeServer` / `originalBackup` 分支 | 代码、官方快照和默认展示分支职责清晰 |
 
 详细的前端/后端改动和文件列表见 [`home-server/README.md`](home-server/README.md)。
-
-### 改动时间轴
-
-- **2026-11-30** — 建立自定义分支（现 `homeServer`）：`/deeptutor` basePath、WebSocket/API 前缀、多用户访问、本地 BGE-M3 F16 embedding、知识库索引 lease、精选技能和周五维护。
-- **2026-12-01** — 增加只读 `knowledge_search` 工具；周报和运维报告移出公共 web root，改为私有文件。
-- **2026-12-03** — 中英混合分段朗读（英文本地 Piper alba、中文 Edge 晓晓，前端按语言片段预取）；选区工具栏改为“问 Dito / 下拉 / 添加到对话框 / 朗读”；补充双语变更文档；整理 `main` / `homeServer` / `originalBackup` 分支。详见[中文变更文档](home-server/CHANGELOG-20261203.zh-CN.md) · [English](home-server/CHANGELOG-20261203.md)。
 
 ## 运行架构
 
