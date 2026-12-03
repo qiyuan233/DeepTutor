@@ -1,3 +1,5 @@
+[中文](README.md) · [English](README.en.md)
+
 # DeepTutor home-server fork — English summary
 
 > This is the `qiyuan233/DeepTutor` fork based on
@@ -5,7 +7,6 @@
 > technical changes for a local DeepTutor deployment. It is **not an official
 > upstream release**.
 >
-> [中文 README](README.md)
 
 ## Branches
 
@@ -28,9 +29,11 @@
 
 Detailed deployment notes: [home-server/README.md](home-server/README.md).
 
-2026-12-03 read-aloud and selection-toolbar changes:
-[English changelog](home-server/CHANGELOG-20261203.md) ·
-[Chinese changelog](home-server/CHANGELOG-20261203.zh-CN.md).
+### Change timeline
+
+- **2026-11-30** — established the custom branch (now `homeServer`): `/deeptutor` base path, WebSocket/API prefix handling, multi-user access, local BGE-M3 F16 embeddings, knowledge-base index lease, selected skills, and Friday maintenance.
+- **2026-12-01** — added the read-only `knowledge_search` tool; moved weekly and operations reports out of the public web root into private files.
+- **2026-12-03** — language-aware segmented read-aloud (local Piper alba for English, Edge Xiaoxiao for Chinese, with prefetching); selection toolbar order changed to Ask Dito / picker / Add to chat / Read; bilingual change docs; branch layout updated to `main` / `homeServer` / `originalBackup`. See [English changelog](home-server/CHANGELOG-20261203.md) · [中文](home-server/CHANGELOG-20261203.zh-CN.md).
 
 ## Architecture
 

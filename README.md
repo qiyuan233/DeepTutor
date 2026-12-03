@@ -1,3 +1,5 @@
+[中文](README.md) · [English](README.en.md)
+
 # DeepTutor 本地部署分支
 
 > 这是 `qiyuan233/DeepTutor` 的个人 fork，基于 [HKUDS/DeepTutor](https://github.com/HKUDS/DeepTutor) v1.7.4。
@@ -6,7 +8,6 @@
 
 <p align="center">
   <a href="https://github.com/HKUDS/DeepTutor">上游项目</a> ·
-  <a href="README.en.md">English summary</a> ·
   <a href="home-server/README.md">部署与回滚说明</a> ·
   <a href="home-server/skills-selected.json">技能清单</a> ·
   <a href="home-server/WEEKLY-MAINTENANCE.md">周维护清单</a>
@@ -27,7 +28,11 @@
 
 详细的前端/后端改动和文件列表见 [`home-server/README.md`](home-server/README.md)。
 
-2026-12-03 的中英混合朗读、选区工具栏改动：[中文](home-server/CHANGELOG-20261203.zh-CN.md) · [English](home-server/CHANGELOG-20261203.md)。
+### 改动时间轴
+
+- **2026-11-30** — 建立自定义分支（现 `homeServer`）：`/deeptutor` basePath、WebSocket/API 前缀、多用户访问、本地 BGE-M3 F16 embedding、知识库索引 lease、精选技能和周五维护。
+- **2026-12-01** — 增加只读 `knowledge_search` 工具；周报和运维报告移出公共 web root，改为私有文件。
+- **2026-12-03** — 中英混合分段朗读（英文本地 Piper alba、中文 Edge 晓晓，前端按语言片段预取）；选区工具栏改为“问 Dito / 下拉 / 添加到对话框 / 朗读”；补充双语变更文档；整理 `main` / `homeServer` / `originalBackup` 分支。详见[中文变更文档](home-server/CHANGELOG-20261203.zh-CN.md) · [English](home-server/CHANGELOG-20261203.md)。
 
 ## 运行架构
 
