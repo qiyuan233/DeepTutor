@@ -92,9 +92,10 @@ git push ssh-fork v1.7.4-home.20261203
 ```
 
 Release notes come from `home-server/releases/<tag>.md` when that file exists;
-otherwise the workflow lists commits since the previous `v*-home*` tag (or
-since upstream `v1.7.4` for the first release). Push an edited notes file to
-update the existing Release via `.github/workflows/sync-release-notes.yml`.
+otherwise the workflow uses the annotated tag message as the incremental
+summary and appends commits since the previous `v*-home*` tag (or the most
+recent commits for the first release). Push an edited notes file to update the
+existing Release via `.github/workflows/sync-release-notes.yml`.
 Upstream Docker, PyPI, and desktop release workflows ignore tags containing
 `-home`, so the fork does not publish upstream artifacts. Record the deployed
 image ID, rollback image, and validation result in the notes file.

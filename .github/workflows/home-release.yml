@@ -38,7 +38,14 @@ jobs:
               echo "- 分支：\`homeServer\`（\`main\` 同步镜像）"
               echo "- 这是本地部署 fork，不是上游官方发布。"
               echo
-              echo "## 本版增量改动"
+              tag_msg=$(git tag -l --format='%(contents)' "$TAG" | sed '/^-----BEGIN PGP SIGNATURE-----/,$d' || true)
+              if [ -n "$tag_msg" ]; then
+                echo "## 本版改动"
+                echo
+                printf '%s\n' "$tag_msg"
+                echo
+              fi
+              echo "## 提交记录"
               echo
               prev=$(git tag --list 'v*-home*' --sort=-version:refname | grep -vx "$TAG" | head -1 || true)
               if [ -n "$prev" ] && ! git merge-base --is-ancestor "$prev" "$TAG"; then

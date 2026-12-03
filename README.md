@@ -93,8 +93,16 @@ git push ssh-fork v1.7.4-home.20261203
 ```
 
 工作流：`.github/workflows/home-release.yml`。它会优先使用
-`home-server/releases/<tag>.md`；没有这个文件时，自动生成相对上一个
-`v*-home*` tag 的增量提交列表，首次发布则回退到相对上游 `v1.7.4` 的提交列表。
+`home-server/releases/<tag>.md`；没有这个文件时，使用 **tag message** 里的
+增量说明，并附上相对上一个 `v*-home*` tag 的提交记录。后续发版可以这样写：
+
+```sh
+git tag -a v1.7.4-home.20261210 -m "本版改动：
+- ...
+- ..."
+git push ssh-fork v1.7.4-home.20261210
+```
+
 修改 `home-server/releases/<tag>.md` 并 push 会通过
 `.github/workflows/sync-release-notes.yml` 同步更新已有 Release 的说明。
 

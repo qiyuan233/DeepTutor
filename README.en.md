@@ -84,9 +84,17 @@ git push ssh-fork v1.7.4-home.20261203
 ```
 
 The workflow uses `home-server/releases/<tag>.md` when present. Otherwise it
-generates incremental commit notes since the previous `v*-home*` tag; the first
-release falls back to the commits since upstream `v1.7.4`. Editing a notes file
-and pushing it updates the existing Release through
+uses the annotated tag message as the incremental summary and appends commits
+since the previous `v*-home*` tag. For example:
+
+```sh
+git tag -a v1.7.4-home.20261210 -m "Changes:
+- ...
+- ..."
+git push ssh-fork v1.7.4-home.20261210
+```
+
+Editing a notes file and pushing it updates the existing Release through
 `.github/workflows/sync-release-notes.yml`. Upstream Docker/PyPI/desktop
 release workflows skip tags containing `-home`, so they do not publish upstream
 artifacts from this fork.
