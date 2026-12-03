@@ -1,6 +1,6 @@
 # Home-server DeepTutor customizations
 
-This branch (`home-server/2026-11-30`) is a backup of the customizations used by
+This branch (`homeServer`) is a backup of the customizations used by
 this home-server deployment. It is based on the fork main at
 `f6a45d6` (upstream `HKUDS/DeepTutor` v1.7.4 plus repository-maintainer CI
 commits). It intentionally does **not** contain:

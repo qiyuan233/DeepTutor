@@ -1,6 +1,6 @@
 # 2026-12-03 — Language-aware read-aloud and selection toolbar
 
-This document describes the changes added to the `home-server/2026-11-30`
+This document describes the changes added to the `homeServer`
 branch. It is written for a technical audience and contains no credentials,
 personal data, or deployment secrets.
 

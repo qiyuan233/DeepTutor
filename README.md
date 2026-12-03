@@ -59,7 +59,7 @@ cd web && npm run build
 
 - 镜像：`localhost/deeptutor:1.7.4-adaptive`
 - 数据备份：`/data/backups/deeptutor-20261130-local/`
-- 自定义分支备份：`home-server/2026-11-30`
+- 自定义分支备份：`homeServer`
 - 回滚前先停服务、确认镜像 tag 和数据 tar；不要直接覆盖正在使用的数据卷。
 
 ## 已选技能
